@@ -33,16 +33,22 @@ public partial class MainWindow
     private TextBlock? _v81Kicker, _v81Title, _v81Line;
     private Button? _v81Play, _v81DetBtn;
     private ScrollViewer? _v81Scroll;
-    private Border? _v81Shade;
     private readonly List<Button> _v81Rows = new();
     private object? _v81Lead;
     private string? _v81Key;
     private Button? _v81LastRow, _v81LastHero;
-    private long _v81RowFocusAt;
+    private System.Windows.Threading.DispatcherTimer? _v81ClickTimer;
+    private Button? _v81ClickRow;
+
 
     // v1.81.2 shorter rows and gaps (92/14 → 80/10, covers 50×72 → 44×64): the list stays bottom-aligned with the actions, so its
     // heading and upper rows sit lower and more of the wallpaper shows above them
     private const double V81ListW = 560, V81RowH = 80, V81RowGap = 10, V81ListMaxH = 600, V81CoverW = 44, V81CoverH = 64;
+    // v1.81.3 the whole right-hand block (headings, rows, Play Next) sits this much lower: the last row ends a little below the actions;
+    // the list keeps its 12 px inner margin so the focus ring and glow (-11) still fit under the bottom row
+    private const double V81ListDrop = 24;
+    // v1.81.4 Continue / Details as tall as the Library home's buttons, and the pair this much lower (the list stays put)
+    private const double V81BtnH = 64, V81HeroDrop = 10;
 
     /// <summary>The scene is what Continue shows now.</summary>
     private bool V81SceneOn => _v81Scene is { Visibility: Visibility.Visible } && WallPage == "Continue";
@@ -56,7 +62,10 @@ public partial class MainWindow
     {
         if (_v81Scene is not null || _wallHost is null) return;
         // left: kicker, title (two lines, smaller before it is ever cut), session line, actions
-        _v81Kicker = new TextBlock { FontSize = 19, FontWeight = FontWeights.SemiBold, Opacity = 0.95, Margin = new Thickness(4, 0, 0, 10), Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xEE, 0xF0)) };
+        // v1.81.4 the kicker uses the theme's accent (AccentBrush, a resource reference: Light / Dark and presets follow), the same blue
+        // as the Library home's "IN YOUR LIBRARY" / "FAVORITE" (MtKicker); size and spacing unchanged
+        _v81Kicker = new TextBlock { FontSize = 19, FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 0, 0, 10) };
+        _v81Kicker.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
         _v81Title = new TextBlock { FontFamily = (FontFamily)FindResource("SerifDisplayFont"), FontWeight = FontWeights.SemiBold, FontSize = 70, LineHeight = 78, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.WordEllipsis, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 6) };
         Controls.TitleFit.SetLines(_v81Title, 2);
@@ -67,11 +76,14 @@ public partial class MainWindow
         _v81Play = WallBarButton("Continue", "", "v81play", b => V81Act(b, "button"), "Continue");
         _v81DetBtn = WallBarButton("Details", "", "v81det", b => V81Details(b, "button"), "Details");
         _v81Play.Style = (Style)FindResource("TvAccentButton");
-        foreach (var b in new[] { _v81Play, _v81DetBtn }) { b.Height = 54; b.FontSize = 21; b.Margin = new Thickness(0, 0, 18, 0); b.GotFocus += (_, _) => V81Focused(b); }
-        _v81Play.Padding = new Thickness(24, 0, 28, 0); _v81DetBtn.Padding = new Thickness(22, 0, 26, 0);
+        // v1.81.4 the Library home's buttons exactly (MtApplyWall: 64 tall, 24 px text, 30 px padding; WallBarButton's 16 px gap; the same
+        // TvAccentButton / TvButton styles, so the same ring and accent glow)
+        foreach (var b in new[] { _v81Play, _v81DetBtn }) { b.Height = V81BtnH; b.FontSize = 24; b.Padding = new Thickness(30, 0, 30, 0); b.Margin = new Thickness(0, 0, 16, 0); b.GotFocus += (_, _) => V81Focused(b); }
         _v81HeroActs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 0), Children = { _v81Play, _v81DetBtn } };
         AutomationProperties.SetName(_v81HeroActs, "Continue actions");
-        _v81Hero = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(12, 0, 0, 0), Children = { _v81Kicker, _v81Title, _v81Line, _v81HeroActs } };
+        // v1.81.4 the hero block sits V81HeroDrop lower (the list is not moved: it has its own margins); the scene's 34 px bottom margin
+        // less the drop still leaves the focus glow (ring -7, glow -11 + blur 12) inside the page
+        _v81Hero = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(12, 0, 0, -V81HeroDrop), Children = { _v81Kicker, _v81Title, _v81Line, _v81HeroActs } };
         // a soft shadow keeps the text readable on a bright wallpaper (Light: a pale glow from the recolouring)
         foreach (var t in new[] { _v81Kicker, _v81Title, _v81Line })
             t.Effect = new DropShadowEffect { BlurRadius = t == _v81Title ? 16 : 10, ShadowDepth = 0, Opacity = t == _v81Title ? 0.8 : 1, Color = Color.FromRgb(0x06, 0x08, 0x0E) };
@@ -79,20 +91,16 @@ public partial class MainWindow
         // right: the rows (headings inside the list), bottom-aligned with the actions; a long list scrolls
         _v81List = new StackPanel { Margin = new Thickness(12, 12, 12, 12) };
         _v81Scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, CanContentScroll = false,
-            Content = _v81List, Width = V81ListW + 24, MaxHeight = V81ListMaxH + 24, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, -12, -12) };
+            Content = _v81List, Width = V81ListW + 24, MaxHeight = V81ListMaxH + 24, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, -12, -12 - V81ListDrop) };
         AutomationProperties.SetName(_v81Scroll, "Also in progress and Play Next");
         _v81Scroll.PreviewMouseWheel += (_, e) => { _v81Scroll.ScrollToVerticalOffset(_v81Scroll.VerticalOffset - e.Delta * 0.6); e.Handled = true; };
         _v81Scene = new Grid { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 34) };
         _v81Scene.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _v81Scene.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_v81Scroll, 1);
-        _v81Shade = new Border { IsHitTestVisible = false, Margin = new Thickness(-160, -120, -60, -60), VerticalAlignment = VerticalAlignment.Stretch,
-            Background = new RadialGradientBrush(new GradientStopCollection
-            {
-                new(Color.FromArgb(0x70, 0x08, 0x0B, 0x12), 0), new(Color.FromArgb(0x48, 0x08, 0x0B, 0x12), 0.55), new(Color.FromArgb(0x00, 0x08, 0x0B, 0x12), 1),
-            }) { Center = new Point(0.6, 0.62), GradientOrigin = new Point(0.6, 0.62), RadiusX = 0.62, RadiusY = 0.62 } };
-        Grid.SetColumn(_v81Shade, 1);
-        _v81Scene.Children.Add(_v81Shade);
+        // v1.81.3 no shade layer behind the rows: the old radial-gradient Border (v1.81) still had ~0x30 alpha where its box ended, so
+        // it drew a hard horizontal seam under the cards and a vertical one near the right edge. The cards keep their own translucent
+        // background and the headings their drop shadow.
         _v81Scene.Children.Add(_v81Hero);
         _v81Scene.Children.Add(_v81Scroll);
         AutomationProperties.SetName(_v81Scene, "Continue scene");
@@ -200,9 +208,8 @@ public partial class MainWindow
             foreach (var r in queued)
                 V81AddRow(r, r.Title, r.Entry is { } e ? WallEntryLine(e) : r.StateLabel, $"Play Next {r.Position}: {r.Title}");
         }
-        if (_v81Rows.Count > 0) _v81Rows[^1].Margin = new Thickness(0); // the last row ends level with the actions
+        if (_v81Rows.Count > 0) _v81Rows[^1].Margin = new Thickness(0); // the last row ends just below the actions (V81ListDrop)
         _v81Scroll!.Visibility = _v81Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed; // nothing else to show: no section
-        _v81Shade!.Visibility = _v81Scroll.Visibility;
         _v81Scroll.ScrollToEnd();
         V81FitHero();
         if (LightChosen) V80QueueLightWalk();
@@ -251,13 +258,11 @@ public partial class MainWindow
             Background = new SolidColorBrush(Color.FromArgb(0xA6, 0x10, 0x16, 0x24)), Foreground = Brushes.White, Content = grid };
         AutomationProperties.SetName(b, name);
         AutomationProperties.SetHelpText(b, line);
-        b.GotFocus += (_, _) => { _v81RowFocusAt = Environment.TickCount64; V81Focused(b); };
-        b.Click += (_, _) =>
-        {
-            // a click focuses a row first (it never launches on its own); a second click on the focused row is A
-            if (Environment.TickCount64 - _v81RowFocusAt < 400) { Log.Info($"v1.81 Continue scene: click selects '{title}' (a second click plays it)"); return; }
-            V81Act(b, "click");
-        };
+        b.GotFocus += (_, _) => V81Focused(b);
+        // v1.81.4 mouse: one left click opens the row's action menu, a double click launches it (V81RowMouse); the press is handled here,
+        // so the Button never clicks from the mouse. Click still comes from Enter / UI Automation Invoke: that is A.
+        b.PreviewMouseLeftButtonDown += (_, e) => { e.Handled = true; V81RowMouse(b, e.ClickCount); };
+        b.Click += (_, _) => V81Act(b, "click");
         _v81List!.Children.Add(b);
         _v81Rows.Add(b);
     }
@@ -421,6 +426,66 @@ public partial class MainWindow
         Log.Info($"v1.81 Continue scene: {how} on {AutomationProperties.GetName(b)}");
     }
 
+    /// <summary>v1.81.4 a left press on a row: the first press focuses it and waits the system double-click time; no second press → its
+    /// action menu (V81ClickMenu); a second press within it (WPF's ClickCount 2) → launch at once, and the menu never opens. A third press or a
+    /// late second one does nothing more, so a double click launches exactly once.</summary>
+    private void V81RowMouse(Button b, int count)
+    {
+        if (!V81SceneOn || TvSheetOpen || TvDetailsOpen) return;
+        if (count == 1)
+        {
+            _v81ClickTimer?.Stop();
+            _v81ClickRow = b;
+            if (!b.IsKeyboardFocused) { PadNavigator.SetFocus(b); OnTvFocus(b); }
+            if (_v81ClickTimer is null)
+            {
+                _v81ClickTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input);
+                _v81ClickTimer.Tick += (_, _) =>
+                {
+                    _v81ClickTimer!.Stop();
+                    var row = _v81ClickRow; _v81ClickRow = null;
+                    if (row is null || !_v81Rows.Contains(row) || !V81SceneOn || TvSheetOpen || TvDetailsOpen) return;
+                    V81ClickMenu(row);
+                };
+            }
+            _v81ClickTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(GetDoubleClickTime(), 100u, 5000u));
+            _v81ClickTimer.Start();
+            Log.Info($"v1.81.4 Continue scene: click on {AutomationProperties.GetName(b)} (waiting {_v81ClickTimer.Interval.TotalMilliseconds:0} ms for a second click)");
+            return;
+        }
+        if (count == 2 && ReferenceEquals(_v81ClickRow, b) && _v81ClickTimer is { IsEnabled: true })
+        {
+            _v81ClickTimer.Stop();
+            _v81ClickRow = null;
+            Log.Info($"v1.81.4 Continue scene: double click → launch {AutomationProperties.GetName(b)}");
+            V81Launch(b);
+            return;
+        }
+        Log.Info($"v1.81.4 Continue scene: press {count} on {AutomationProperties.GetName(b)} ignored");
+    }
+
+    /// <summary>v1.81.4 single click: the row's action menu, the same per-game menu A opens when "Launch menu" is on (Play, Details,
+    /// favorites, Play Next, Controller settings, More actions), always (a click never launches). A queue row whose game is gone or can't be
+    /// played gets its own actions, as A does.</summary>
+    private void V81ClickMenu(Button row)
+    {
+        var vm = row.DataContext switch { EntryViewModel v => v, PlayNextRowViewModel { Entry: { } e, CanPlay: true } => e, _ => null };
+        Log.Info($"v1.81.4 Continue scene: single click → action menu for {AutomationProperties.GetName(row)} ('{vm?.Title ?? "queue row actions"}')");
+        if (vm is not null) OpenTvLaunchSheet(vm, row, null); else OpenTvGameMenu(row);
+    }
+
+    /// <summary>v1.81.4 double click: the row's game started directly (the usual Launch and its checks; no launch menu). A queue row that
+    /// cannot be played gets its actions instead, as A does.</summary>
+    private void V81Launch(Button b)
+    {
+        switch (b.DataContext)
+        {
+            case EntryViewModel vm: Launch(vm, "TV Mode Continue (double click)"); break;
+            case PlayNextRowViewModel { Entry: { } e, CanPlay: true }: Launch(e, "TV Mode Continue (double click)"); break;
+            case PlayNextRowViewModel: OpenTvGameMenu(b); break;
+        }
+    }
+
     private void V81Details(Button b, string how)
     {
         if (V81Vm(b.DataContext) is not { } vm) return;
@@ -448,6 +513,14 @@ public partial class MainWindow
 
     // ===================================================================================================================== verification
 
+    /// <summary>v1.81.4 verification: a kicker's colour against the theme accent, and two buttons' metrics (Continue vs Library).</summary>
+    private string V81Look(TextBlock? kicker, Button? a, Button? b)
+    {
+        static string C(object? x) => x is SolidColorBrush s ? s.Color.ToString() : x?.GetType().Name ?? "none";
+        static string M(Button? x) => x is null ? "none" : $"{x.ActualHeight:0}h {x.FontSize:0}px {x.FontWeight} pad {x.Padding.Left:0},{x.Padding.Right:0} gap {x.Margin.Right:0}";
+        return $"kicker fg {C(kicker?.Foreground)} accent {C(kicker?.TryFindResource("AccentBrush"))}; buttons [{M(a)} | {M(b)}]";
+    }
+
     private string DescribeV81Continue()
     {
         if (_v81Scene is null) return "not built";
@@ -457,6 +530,7 @@ public partial class MainWindow
         int lines = _v81Title is { LineHeight: > 0 } tt ? (int)Math.Round(tt.ActualHeight / tt.LineHeight) : 0;
         return $"scene {(_v81Scene.IsVisible ? "shown" : "hidden")}; lead '{_v81Title?.Text}' {_v81Title?.FontSize:0}px {lines} line(s) {R(_v81Title)}; kicker '{_v81Kicker?.Text.Replace(" ", "")}'; line '{_v81Line?.Text}'; " +
                $"play '{(_v81Play?.Content as StackPanel)?.Children.OfType<TextBlock>().ElementAtOrDefault(1)?.Text}' {R(_v81Play)}; details {R(_v81DetBtn)}; list {R(_v81Scroll)}; " +
-               $"headings [{string.Join(" | ", heads)}]; rows {_v81Rows.Count} [{string.Join(" | ", _v81Rows.Select(Row))}]; strip {_wallBody?.Visibility}; selected '{_vm.Selected?.Title}'; focus {PadNavigator.DescribeFocus(this)}";
+               $"headings [{string.Join(" | ", heads)}]; rows {_v81Rows.Count} [{string.Join(" | ", _v81Rows.Select(Row))}]; strip {_wallBody?.Visibility}; selected '{_vm.Selected?.Title}'; " +
+               $"look {V81Look(_v81Kicker, _v81Play, _v81DetBtn)}; layers {_v81Scene.Children.Count}; page {R(_wallHost)}; focus {PadNavigator.DescribeFocus(this)}";
     }
 }

@@ -21,6 +21,6 @@ public partial class MainWindow
         return $"on {_mtWallApplied}; theme {(LightChosen ? "Light" : "Dark")}; kicker '{_mtWallKicker?.Text}' {R(_mtWallKicker)}; alt {R(_mtWallAlt)}; " +
                $"title '{_mtWallTitle?.Text}' {_mtWallTitle?.FontSize:0}px {R(_mtWallTitle)} fg {C(_mtWallTitle?.Foreground)}; facts {R(_mtWallFacts)}; actions {R(_mtWallActs)}; " +
                $"play {R(_wallPlay)} bg {C(_wallPlay?.Background)}; details {R(_wallDetails)}; caption {R(_mtWallCap)}; strip {R(_wallClip)}; poster {R(poster)}; " +
-               $"selected {_wallIndex + 1}/{_wallItems.Count}; focus {PadNavigator.DescribeFocus(this)}";
+               $"look {V81Look(_mtWallKicker, _wallPlay, _wallDetails)}; selected {_wallIndex + 1}/{_wallItems.Count}; focus {PadNavigator.DescribeFocus(this)}";
     }
 }
