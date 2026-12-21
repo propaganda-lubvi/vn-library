@@ -206,7 +206,9 @@ public partial class MainWindow
             new(null, false, "Copy image", false, "Copy image", () => CopyShot(item, "TV thumbnail")) { Glyph = "", Key = "copy", Note = offline ? "downloads it" : "" },
             new(null, false, "Save image as…", false, "Save image as", () => SaveShotAs(item, "TV thumbnail", title)) { Glyph = "", Key = "save" },
         };
-        OpenTvSheet(item.Personal is not null ? "My screenshot" : "VNDB screenshot", $"{title} · {index + 1}", rows, thumb, "screenshot actions", width: 620);
+        V7AddDeleteRow(rows, thumb, item); // v1.77 my own screenshots: Delete screenshot… (asks first)
+        var (sheetTitle, sheetSub) = V8ShotSheetHead(item, title, index); // v1.78 Steam's or VN Library's picture
+        OpenTvSheet(sheetTitle, sheetSub, rows, thumb, "screenshot actions", width: 620);
     }
 
     /// <summary>Desktop: right click on a Details thumbnail.</summary>

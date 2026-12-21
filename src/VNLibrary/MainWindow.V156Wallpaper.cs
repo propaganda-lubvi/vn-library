@@ -377,6 +377,8 @@ public partial class MainWindow
         if (_wallHost is null || _wallClip is null || _wallRow is null) return;
         double avail = _wallHost.ActualWidth;
         if (avail <= 0) return;
+        if (V6FitColStrip(avail)) return; // v1.76 an opened collection: right-anchored plain row
+        V6ResetColStrip();
         bool colRail = WallPage == "Collections"; // v1.74 My Collections: a full-width plain rail
         if (_mutedWallApplied) avail = avail * (colRail ? 1 : 0.5) / MutedWallK - (colRail ? 24 : 0); // v1.61.1 Muted: a compact strip at the lower left (its own units are scaled)
         double want = _wallRow.ActualWidth + _wallRow.Margin.Left + _wallRow.Margin.Right;
@@ -450,6 +452,7 @@ public partial class MainWindow
             if (_tv) RestorePageChrome();
             SyncMutedWall(); // v1.61.1
             SyncMinimalChrome(); // v1.58
+            V81SyncContinue("page left"); // v1.81
             return;
         }
         EnsureWallHost();
@@ -491,7 +494,7 @@ public partial class MainWindow
         _wallEmptyBox!.Visibility = empty is not null ? Visibility.Visible : Visibility.Collapsed;
         if (empty is not null) _wallEmptyText!.Text = empty;
         bool show = !ownEmpty || page == "Continue";
-        if (!show) { _wallHost!.Visibility = Visibility.Collapsed; _wallShade!.Visibility = Visibility.Collapsed; WallFooter(false); return; }
+        if (!show) { _wallHost!.Visibility = Visibility.Collapsed; _wallShade!.Visibility = Visibility.Collapsed; WallFooter(false); V81SyncContinue("page hidden"); return; }
         WallFooter(!TvDetailsOpen && !TvSheetOpen && !TvSettingsOpen);
         if (_wallHost!.Visibility == Visibility.Collapsed) { _wallHost.Visibility = Visibility.Visible; Log.Info($"TV Wallpaper view: {WallShelfKey} {page} ({count} item(s))"); }
         string key = $"{WallShelfKey}:{page}:{WallSignature(page)}";
@@ -499,6 +502,12 @@ public partial class MainWindow
         SyncMutedWall(); // v1.61.1 Muted: compact strip, one-row header
         SyncColMembers(); // v1.73 My Collections' member row (hidden on the other pages)
         SyncMinimalChrome(); // v1.58 Minimal: header, toolbar and footer hidden, the strip above the title block
+        V6PlaceLabels(); // v1.76
+        V7PlaceSections(); // v1.77 Continue | Play Next labels
+        V7SyncColFade(); // v1.77 My Collections: soft edges where tiles continue
+        V7EnsureColFit(); // v1.77 an opened collection always gets its own fit (solo poster at the lower right)
+        V6QueueStripGuard("refresh"); // v1.76 item 7: a Carousel page never ends up without posters in view
+        V81SyncContinue("refresh"); // v1.81 Continue: the lead title at the lower left, the others as rows at the lower right
     }
 
     /// <summary>Back to the normal view: the parts the Wallpaper view hid on pages that are not rebuilt on every visit.</summary>
@@ -515,11 +524,11 @@ public partial class MainWindow
 
     private int WallItemCount(string page) => page switch
     {
-        "Library" => _tvLibrary.Count,
+        "Library" => _tvLibrary.Count + (ColAddWanted ? 1 : 0), // v1.76 + Add games
         "Continue" => ContinueWallData().Count, // v1.73 recently played + Play Next
         "Want" when GsPageShown => _gdoc.Want.Count,
         "Want" => _wantCards.Count,
-        "Collections" => CollectionTiles().Count,
+        "Collections" => OverviewTiles().Count, // v1.79 empty automatic collections hidden
         _ => 0,
     };
 
@@ -528,11 +537,11 @@ public partial class MainWindow
     {
         IEnumerable<string> ids = page switch
         {
-            "Library" => _tvLibrary.Select(v => v.Id.ToString("N")[..8]),
+            "Library" => _tvLibrary.Select(v => v.Id.ToString("N")[..8]).Append(ColAddWanted ? "+add" : ""), // v1.76
             "Continue" => ContinueWallData().Select(o => o is EntryViewModel v ? "e" + v.Id.ToString("N")[..8] : o is PlayNextRowViewModel r ? r.Id.ToString("N")[..8] + (r.Entry is null ? "x" : "") : ""),
             "Want" when GsPageShown => _gdoc.Want.Select(w => w.Id + (w.CoverFile ?? "")),
             "Want" => _wantCards.Select(c => c.VnId + (c.Cover is null ? "" : "c")),
-            "Collections" => CollectionTiles().Select(t => $"{t.Id}:{t.Name}:{t.Count}:{t.Pinned}"),
+            "Collections" => OverviewTiles().Select(t => $"{t.Id}:{t.Name}:{t.Count}:{t.Pinned}"),
             _ => [],
         };
         int h = 17;
@@ -545,15 +554,18 @@ public partial class MainWindow
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         object? keep = _wallIndex >= 0 && _wallIndex < _wallItems.Count ? _wallItems[_wallIndex].DataContext : null;
+        int keepAt = keep is null ? -1 : _wallIndex; // v1.79
+        bool hadFocus = page == "Collections" && _wallRow!.IsKeyboardFocusWithin; // v1.79 a rebuilt overview keeps focus on its rail
         _wallRow!.Children.Clear();
         _wallItems.Clear();
         _wallFaces.Clear(); _wallRealized.Clear();
         _wallBuilt = key;
-        if (_wallRing is not null) _wallRing.NoWrap = page == "Collections"; // v1.74 a plain rail (no carousel wrap)
+        if (_wallRing is not null) { _wallRing.NoWrap = page == "Collections"; _wallRing.SnapPlain = page == "Collections"; } // v1.74 a plain rail (no carousel wrap); v1.77 resting on whole tiles
         switch (page)
         {
             case "Library":
                 foreach (var vm in _tvLibrary) AddWallItem(vm, "cover", () => WallCoverFace(nameof(EntryViewModel.Cover), nameof(EntryViewModel.Title), entryBadges: true), vm.Title);
+                V6AddColTile(); // v1.76 an opened manual collection ends in + Add games
                 break;
             case "Continue":
                 // v1.73 recently played first (newest first, any status), then the Play Next rows not already shown (1.56–1.72: Play Next only,
@@ -576,10 +588,10 @@ public partial class MainWindow
                 break;
             case "Collections":
                 // v1.73 a tile with its name and count below it (TvColWallCard), poster-wide, so the strip keeps the posters' rhythm
-                foreach (var t in CollectionTiles())
+                foreach (var t in OverviewTiles()) // v1.79 empty automatic collections hidden (they return when a game matches)
                 {
                     var ct = t;
-                    AddWallItem(ct, "colcard", () => ColWallFace(ct), $"{ct.Name}, {CollectionMosaic.CountText(ct.Count)}{(ct.Pinned ? ", pinned" : "")}{(ct.Showing ? ", showing" : "")}",
+                    AddWallItem(ct, "colcard", () => ColWallFace(ct), $"{ct.Name}, {(ct.Count == 0 && ct.Id is not null && !ColAutomatic(ct) ? "0 games" : CollectionMosaic.CountText(ct.Count))}{(ct.Pinned ? ", pinned" : "")}{(ct.Showing ? ", showing" : "")}",
                         nativeW: ColTileW, nativeH: ColTileH + ColCapRowH, style: "TvColWallCard");
                 }
                 // v1.74 the rail ends in + New (the page's create action), the same size as its neighbours
@@ -596,6 +608,14 @@ public partial class MainWindow
         // the same title stays selected (by identity, else by id)
         int at = keep is null ? -1 : _wallItems.FindIndex(b => ReferenceEquals(b.DataContext, keep) || SameWallItem(b.DataContext, keep));
         _wallIndex = at >= 0 ? at : Math.Clamp(WallCurrentIndex(page), 0, Math.Max(0, _wallItems.Count - 1));
+        // v1.79 the selected collection left the overview (an automatic one became empty): its neighbour, never the + New tile
+        if (at < 0 && page == "Collections" && keep is CollectionTile gone && keepAt >= 0)
+        {
+            int last = Math.Max(0, _wallItems.Count - 2);
+            _wallIndex = Math.Clamp(keepAt, 0, last);
+            if (_wallItems.Count > _wallIndex && _wallItems[_wallIndex].DataContext is CollectionTile nt) _tvColLast = nt.Id;
+            Log.Info($"v1.79 My Collections: '{gone.Name}' is empty and hidden; selection moves to {(_wallItems.Count > _wallIndex && _wallItems[_wallIndex].DataContext is CollectionTile st ? st.Name : "the next tile")}");
+        }
         if (_wallItems.Count == 0) _wallIndex = -1;
         MarkWallSelected();
         UpdateWallCaption();
@@ -603,6 +623,12 @@ public partial class MainWindow
         _wallSingleKey = null; ApplyWallPresentation(); // v1.61.3 this page's own presentation (a new strip starts as a carousel)
         WarmWallFaces(key); // v1.61.3
         SyncColMembers(force: true); // v1.73 My Collections: the selected collection's titles
+        if (hadFocus && _wallItems.Count > 0)
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (PadNavigator.FocusOf(this) is FrameworkElement { IsVisible: true } now && !ReferenceEquals(now, this) && !_wallRow!.IsAncestorOf(now) && _wallItems.All(x => !ReferenceEquals(x, now))) return; // focus went somewhere on purpose
+                if (_wallIndex >= 0 && _wallIndex < _wallItems.Count && WallOn) { FocusWall(null, "overview rebuilt"); Log.Info($"v1.79 My Collections: overview rebuilt; focus on {PadNavigator.DescribeFocus(this)}"); }
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
         Log.Info($"TV Wallpaper view: {WallShelfKey} {page} strip built, {_wallItems.Count} poster(s), selected {_wallIndex + 1} ({sw.ElapsedMilliseconds} ms)");
     }
 
@@ -761,7 +787,7 @@ public partial class MainWindow
             case EntryViewModel v: line = WallEntryLine(v); break;
             case PlayNextRowViewModel r:
                 line = r.Entry is { } e ? WallEntryLine(e) : r.StateLabel;
-                if (_vm.PlayNext.Count > 1 || _wallItems.Count > 1) line = $"Play Next {r.Position} of {_vm.PlayNext.Count}" + (line.Length > 0 ? " · " + line : ""); // v1.73 the queue's own numbering (the strip also holds recent plays)
+                line = (_vm.PlayNext.Count > 1 ? $"Play Next · {r.Position} of {_vm.PlayNext.Count}" : "Play Next") + (line.Length > 0 ? " · " + line : ""); // v1.73 the queue's own numbering; v1.77 always named
                 break;
             case WantCard c:
                 line = string.Join(" · ", new[] { c.Item.Released?.Length >= 4 ? c.Item.Released[..4] : null, c.StateText.Length > 0 ? c.StateText : "Saved" }.Where(x => !string.IsNullOrEmpty(x)));
@@ -772,10 +798,12 @@ public partial class MainWindow
         _wallTitle.Text = WallTitleOf(o);
         _wallLine!.Text = line;
         _wallLine.Visibility = line.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        bool cont = o is PlayNextRowViewModel || o is EntryViewModel && WallPage == "Continue";
-        bool entry = _mutedWallApplied && o is EntryViewModel; // v1.61.1 Muted: Details and Play beside a library title too
+        // v1.77 the opened collection's Add games tile keeps the selected game's actions too (the caption above already shows that game)
+        var subject = o is ColAddTile && ColView ? V6CapSubject() : o;
+        bool cont = subject is PlayNextRowViewModel || subject is EntryViewModel && WallPage == "Continue";
+        bool entry = _mutedWallApplied && subject is EntryViewModel; // v1.61.1 Muted: Details and Play beside a library title too
         _wallActions!.Visibility = cont || entry ? Visibility.Visible : Visibility.Collapsed;
-        if (cont) _wallPlay!.IsEnabled = o is PlayNextRowViewModel { CanPlay: true } || o is EntryViewModel;
+        if (cont) _wallPlay!.IsEnabled = subject is PlayNextRowViewModel { CanPlay: true } || subject is EntryViewModel;
         else if (entry) _wallPlay!.IsEnabled = true;
         _wallCaption!.Visibility = o is null ? Visibility.Collapsed : Visibility.Visible;
         WallPlaceCaption();
@@ -877,6 +905,7 @@ public partial class MainWindow
     {
         if (!WallOn) return false;
         RefreshWall();
+        if (V81SceneOn) return V81Focus(data, null, how); // v1.81 the Continue scene
         if (_wallItems.Count == 0 || _wallHost is not { IsVisible: true } && _wallHost?.Visibility != Visibility.Visible) return false;
         int i = data is null ? _wallIndex : _wallItems.FindIndex(b => ReferenceEquals(b.DataContext, data) || SameWallItem(b.DataContext, data));
         if (i < 0) i = Math.Clamp(_wallIndex, 0, _wallItems.Count - 1);
@@ -892,6 +921,7 @@ public partial class MainWindow
     private bool WallFocusFor(EntryViewModel? vm, string part, Guid? rowId = null)
     {
         var page = WallPage;
+        if (page == "Continue" && V81FocusFor(vm, part, rowId)) return true; // v1.81 the Continue scene
         if (part == "colmember" && page == "Collections") return ColMemberRestore(vm); // v1.73 back to the collection's title
         if (page is not ("Library" or "Continue")) return false;
         if (part is "walldetails" or "wallplay")
@@ -957,8 +987,10 @@ public partial class MainWindow
         if (DebugHooks && cmd is NavCommand.Left or NavCommand.Right && f is not null && _wallRow?.IsAncestorOf(f) == true)
             Log.Info($"Debug wallpad: {cmd} page {page ?? "none"}, host {_wallHost?.Visibility}, in strip {InWall(f)}, item {_wallItems.IndexOf(f as Button) + 1} of {_wallItems.Count}, ring {_wallRing?.Ring}");
         if (page is null || _wallHost is not { Visibility: Visibility.Visible }) return false;
+        if (V81Pad(f, cmd)) return true; // v1.81 the Continue scene
         if (MinimalPad(f, cmd)) return true; // v1.58 Minimal
         if (f is null) return false;
+        if (V6ColPad(f, cmd)) return true; // v1.76 an opened collection: X = its actions, A on + Add games
         if (InColMembers(f)) return ColMembersPad(f, cmd); // v1.73 My Collections: the selected collection's titles
         if (InColHead(f)) return ColHeadPad(f, cmd); // v1.74 its header actions
         if (InWall(f) && cmd == NavCommand.Down && page == "Collections") return ColMembersDown(); // v1.73
@@ -1028,7 +1060,7 @@ public partial class MainWindow
                     else if (_mtWallApplied) FocusWall(null, "Right from the actions"); // v1.73 the poster row is to their right
                     return true;
                 case NavCommand.Up: if (_mutedWallApplied) FocusWall(null, "Up from the actions"); else FocusWallToolbar(page); return true; // v1.61.1 Muted: the strip is above them
-                case NavCommand.Down: return true;
+                case NavCommand.Down: return true; // v1.80.1 the 1.79 home again: the caption is at the bottom, nothing below the actions
                 case NavCommand.Back: FocusWall(); return true;
                 case NavCommand.Details: WallDetailsSelected(f, "Y"); return true;
                 case NavCommand.Menu: if (_wallItems.ElementAtOrDefault(_wallIndex) is { } sel) WallMenu(sel); return true;
@@ -1076,6 +1108,7 @@ public partial class MainWindow
             case WantCard c: if (!ReferenceEquals(_want, c)) ShowWant(c, keepScroll: true); OpenWantDetails(c, $"Wallpaper view {how}"); break;
             case GsCard g: OpenGsDetailsForCard(g, b, $"Wallpaper view {how}"); break;
             case CollectionTile t: EnterTvCollection(t.Id); break;
+            case ColAddTile: OpenAddGames(b, how); break; // v1.76
             case ColNewTile: // v1.74 the existing create-and-name flow; the new collection becomes the rail's selection
                 {
                     Log.Info($"My Collections: + New ({how})");
@@ -1100,6 +1133,8 @@ public partial class MainWindow
         // v1.61.1 Muted: Play beside a library title is the cover action (Launch, or the launch menu when that setting is on)
         if (WallSelectedData is EntryViewModel vm) { TvCoverAccept(vm, _wallPlay!); Log.Info($"TV Wallpaper view: Play '{vm.Title}' ({how})"); return; }
         if (WallSelectedData is PlayNextRowViewModel { Entry: { } e, CanPlay: true }) { Launch(e, $"TV Mode Play Next (Wallpaper view, {how})"); Log.Info($"TV Wallpaper view: Play '{e.Title}' ({how})"); }
+        // v1.77 on the Add games tile Play is the last game shown (the caption's own subject)
+        if (WallSelectedData is ColAddTile && V6CapSubject() is { } cv) { TvCoverAccept(cv, _wallPlay!); Log.Info($"TV Wallpaper view: Play '{cv.Title}' ({how}; Add games tile)"); }
     }
 
     private void WallDetailsSelected(FrameworkElement from, string how)
@@ -1108,6 +1143,9 @@ public partial class MainWindow
         if (sel is null) return;
         switch (sel.DataContext)
         {
+            case ColAddTile when V6CapSubject() is { } last: // v1.77 the selected game's Details
+                OpenTvDetails(last, ReferenceEquals(from, _wallDetails) ? "walldetails" : "coladd", how);
+                break;
             case EntryViewModel or PlayNextRowViewModel:
                 // v1.61.1 from the caption's Details button: Back returns to that button (the same title stays selected)
                 if (TvGameOf(sel) is { } vm) OpenTvDetails(vm, ReferenceEquals(from, _wallDetails) ? "walldetails" : sel.Tag as string ?? "cover", how);
@@ -1147,6 +1185,7 @@ public partial class MainWindow
     /// <summary>Footer hints for the strip and the Continue actions (null: not in the Wallpaper view).</summary>
     private bool WallHints(FrameworkElement? f, Action<string, string, string, Action> add)
     {
+        if (V81Hints(f, add)) return true; // v1.81 the Continue scene
         if (!InWall(f) && !InWallActions(f)) return false;
         Action Cmd(NavCommand c) => () => HandleTvPad(c);
         var sel = WallSelectedData;
@@ -1159,11 +1198,13 @@ public partial class MainWindow
                 PlayNextRowViewModel => "Actions",
                 CollectionTile => "Show its games",
                 ColNewTile => "New collection",
+                ColAddTile => "Add games",
                 _ => "Details",
             }, Cmd(NavCommand.Accept));
         if (sel is EntryViewModel or PlayNextRowViewModel { Entry: not null }) add("Y", "I", "Details", Cmd(NavCommand.Details));
         if (sel is CollectionTile) add("Y", "I", "Collection menu", Cmd(NavCommand.Details));
-        if (sel is not ColNewTile) add("X", "Menu", sel is EntryViewModel or PlayNextRowViewModel ? "Game menu" : sel is CollectionTile ? "" : "Actions", Cmd(NavCommand.Menu));
+        if (ColView) V6ColHints(add); // v1.76 X = the collection's actions
+        else if (sel is not ColNewTile) add("X", "Menu", sel is EntryViewModel or PlayNextRowViewModel ? "Game menu" : sel is CollectionTile ? "" : "Actions", Cmd(NavCommand.Menu));
         add("LB", "Ctrl+Shift+Tab", "", Cmd(NavCommand.PrevTab));
         add("RB", "Ctrl+Tab", "", Cmd(NavCommand.NextTab));
         add("B", "Esc", "Back", Cmd(NavCommand.Back));

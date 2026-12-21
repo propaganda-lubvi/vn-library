@@ -207,8 +207,19 @@ public sealed class EntryViewModel : ObservableObject
     public string? SteamShotsFolder { get; private set; }
     private int _personalVersion;
 
+    /// <summary>v1.77 a screenshot of mine was deleted (its file is gone): the lists drop it at once, without re-reading the folders.</summary>
+    public void RemovePersonal(string path)
+    {
+        ++_personalVersion; // a listing still running would bring the old list back
+        var list = _personal.Where(p => !string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (list.Count == _personal.Count) return;
+        Personal = list;
+        PersonalThumbs = list.Take(2).Select((p, i) => new ShotItem { Personal = p, Index = i }).ToList();
+    }
+
     /// <summary>Re-list this edition's personal screenshots (after a capture, on selection, when the app is activated).</summary>
-    public void RefreshPersonal()
+    /// <param name="decodeTiles">v1.80 false while the Desktop gallery is hidden (TV Mode): the list only.</param>
+    public void RefreshPersonal(bool decodeTiles = true)
     {
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null) return;
@@ -220,15 +231,20 @@ public sealed class EntryViewModel : ObservableObject
             string? steamDir = appId is int a ? SteamScreenshots.FindFolder(App.Services.DetectSteamRoot(), a) : null;
             var list = PersonalScreenshots.List(captureDir, steamDir);
             var thumbs = list.Take(2).Select((p, i) => new ShotItem { Personal = p, Index = i }).ToList();
-            dispatcher.BeginInvoke(() =>
+            // v1.80 decide on the UI thread first: decode the two Desktop tiles only when they are wanted (not in TV Mode) and the list
+            // changed or the shown tiles have no picture yet (1.79 decoded both again on every refresh, even when nothing changed)
+            bool decode = dispatcher.Invoke(() =>
             {
-                if (v != _personalVersion) return;
+                if (v != _personalVersion) return false;
                 SteamShotsFolder = steamDir;
                 bool changed = list.Count != _personal.Count || list.Zip(_personal).Any(t => t.First.Path != t.Second.Path);
-                if (!changed) return;
-                Personal = list;
+                bool missing = decodeTiles && PersonalThumbs.Any(t => t.Thumb is null);
+                if (changed) Personal = list;
+                if (!changed && !missing) return false;
                 PersonalThumbs = thumbs;
+                return decodeTiles;
             });
+            if (!decode) return;
             foreach (var t in thumbs)
             {
                 var size = Art.PixelSize(t.Personal!.Path);
@@ -320,6 +336,12 @@ public sealed class EntryViewModel : ObservableObject
     public bool EditionIsGeneric => EditionLabels.IsGeneric(Model.Edition);
     /// <summary>Details line: "Steam", "Standalone", or "Full Voice · Steam".</summary>
     public string DetailsEditionText => (EditionIsGeneric ? PlatformText : $"{Edition} · {PlatformText}") + (StoreReleaseLine is { } rl ? $" · {rl}" : ""); // v1.58.1
+    /// <summary>
+    /// v1.80 the edition line beside the shared Details header's state pill: the pill already says "on Steam" (and nothing for a plain
+    /// standalone copy), so the platform word is left out here; a named edition, "Not installed" and the store's release line stay.
+    /// Empty when nothing else is left (the line then collapses with its spacing).
+    /// </summary>
+    public string DetailsEditionLineBesidePill => string.Join(" · ", new[] { EditionIsGeneric ? null : Edition, NoCopy ? PlatformText : null, StoreReleaseLine }.Where(x => !string.IsNullOrWhiteSpace(x)));
     /// <summary>v1.19 play information: cumulative time and last launch ("12 h 40 min · Last played yesterday").</summary>
     public string? PlayInfoText => PlayTimeText.Info(EffectivePlay.Seconds, EffectivePlay.Last, DateTime.UtcNow);
     public bool HasPlayInfo => PlayInfoText is not null;
@@ -532,7 +554,7 @@ public sealed class EntryViewModel : ObservableObject
                                   nameof(HasPlayLineSeparator), nameof(HasPlayLine), nameof(LastPlayedExact), nameof(ContinueMeta), nameof(LanguagesLine), nameof(HasLanguagesLine), nameof(LanguagesLabel), nameof(LanguagesPrefix), nameof(WorkLanguagesLead), nameof(WorkLanguagesRest), nameof(HasWorkLanguages), nameof(WorkLanguagesPrefix), nameof(EditionLanguages), nameof(HasEditionLanguages),
                                   nameof(IsFavorite), nameof(IsDemo), nameof(IsPinned), nameof(Status), nameof(HasStatus), nameof(StatusText), nameof(ShelfMeta), nameof(HasShelfMeta), nameof(ShelfTooltip),
                                   nameof(StatusLabel), nameof(ReadingNote), nameof(HasNote), nameof(NoteActionText), nameof(RecentMeta),
-                                  nameof(PlatformText), nameof(EditionIsGeneric), nameof(DetailsEditionText), nameof(PlayInfoText), nameof(HasPlayInfo),
+                                  nameof(PlatformText), nameof(EditionIsGeneric), nameof(DetailsEditionText), nameof(DetailsEditionLineBesidePill), nameof(PlayInfoText), nameof(HasPlayInfo),
                                   nameof(CoverPlayText), nameof(CoverPlayDisplayText), nameof(HasCoverPlayText), nameof(PlaySourceText), nameof(PlayInfoTooltip), nameof(PlayFromSteam),
                                   nameof(EditionCue), nameof(HasEditionCue), nameof(NoCopy), nameof(HasCopy), nameof(PlayLabel), nameof(PlatformText) })
             Raise(n);

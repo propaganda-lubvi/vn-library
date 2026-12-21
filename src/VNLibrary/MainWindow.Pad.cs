@@ -229,6 +229,7 @@ public partial class MainWindow : IPadHost
         if (colon < 0) return;
         string verb = text[..colon], name = text[(colon + 1)..];
         if (DebugV174(verb, name)) return; // v1.74
+        if (DebugV176(verb, name)) return; // v1.76
         if (verb == "refbounds") { LogRefBounds(); return; } // v1.38
         if (verb == "padhold") { _pad.SimulateHold(name); return; }
         if (verb == "carlag") { CarouselLag.Report(name); return; } // v1.53
@@ -551,12 +552,16 @@ public partial class MainWindow : IPadHost
     {
         if (WhatsNewPad(cmd)) return true; // v1.61.2 What's New is modal
         if (WallOnlyPad(cmd)) return true; // v1.61.2
+        if (V7GalleryTabPad(cmd)) return true; // v1.77 View in Details: the next gallery tab
         if (_tv && QuickActionsPad(cmd)) return true; // v1.61.3 a tap of View: Quick actions (Wallpaper view)
         if (cmd == NavCommand.ViewTap) return true; // no command of its own elsewhere
         if (FavPickerPad(cmd)) return true; // v1.61.2 the Favorite picker owns the controller while open Wallpaper Only: View held enters; anything while it shows only wakes
+        if (V8DrawerPad(cmd)) return true; // v1.78 Refine / Menu drawer: input stays in it
         if (cmd is NavCommand.FramePrev or NavCommand.FrameNext) { HandleStickFrame(cmd); return true; } // v1.35 left stick: screenshots (see StickBrowsesFrames)
         if (OskOpen) { HandleOskPad(cmd); return true; } // v1.25 on-screen keyboard
         if (PanelPad(cmd)) return true; // v1.62 Add from Steam / Quick Search
+        if (AgPad(cmd)) return true; // v1.76 Add games drawer
+        if (CnPad(cmd)) return true; // v1.75 New collection panel
         if (!TvSheetOpen && HandleMediaPad(cmd)) return true; // v1.59 trailer player / news reader
         if (!TvSheetOpen && HandleWallpaperViewerPad(cmd)) return true; // v1.55 View current wallpaper
         if (!TvSheetOpen && HandleWallEditPad(cmd)) return true; // v1.71 Edit current wallpaper
@@ -571,6 +576,7 @@ public partial class MainWindow : IPadHost
         if (cmd == NavCommand.Window)
         {
             // v1.20 Menu ≡: the Window menu (minimize / maximize / exit), from anywhere but the note editor (it is typing).
+            if (V8MenuWanted) { OpenLauncherMenu(null, "Menu button"); return true; } // v1.78 the Menu drawer on the main TV pages
             if (NoteOverlay.Visibility != Visibility.Visible) OpenWindowMenu(null, "Menu button");
             return true;
         }

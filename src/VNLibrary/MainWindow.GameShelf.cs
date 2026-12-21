@@ -128,6 +128,7 @@ public partial class MainWindow
         if (to == _shelf) { if (restoreUi && _tv) Log.Info($"Shelf: {ShelfNames.Name(to)} already shown ({how})"); return; }
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var from = _shelf;
+        if (_tv && restoreUi) MarkTvPageCut($"shelf {ShelfNames.Name(from)} → {ShelfNames.Name(to)}"); // v1.74.1 the other shelf's page and scene at once
         if (_tv) _vm.SetStatus(""); // v1.55 the other shelf's last status doesn't follow
         // 1. remember where this shelf was
         var mem = _shelfMem[from];
@@ -180,6 +181,7 @@ public partial class MainWindow
         UpdateTvFilterBar();
         _shelfSwitching = false;
         GoTvTab(tab, $"shelf switched ({how})");
+        if (!GsPageShown) UpdateTvArt(); // v1.74.1 the other shelf's scene with its page (also when the tab stays the same)
         var focus = next.Focus;
         _tvFocus = focus is { Part: not "gspage" } ? focus : null;
         Dispatcher.BeginInvoke(() =>
@@ -233,6 +235,7 @@ public partial class MainWindow
         // v1.46 Game Shelf only; v1.69 both shelves: the action syncs VN Library's phone adds first (PhoneInbox.SyncAsync), then Game Shelf's,
         // so it was never Game Shelf specific (VN Library only had the Want to read toolbar's "Added from phone" sheet)
         TvPhoneSyncButton.Visibility = Visibility.Visible;
+        if (_tv) { string? mp = MutedUnderPage(); V8SyncHeader(mp, mp is null || MutedCovered || MinChrome); } // v1.78
         if (_tv) FitTvHeader();
 
         static void SetShelfPart(Border part, bool on)

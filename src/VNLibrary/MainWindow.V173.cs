@@ -66,7 +66,7 @@ public partial class MainWindow
         if (poster is null || !poster.IsVisible || !_wallHost.IsAncestorOf(poster)) return;
         try
         {
-            double coverBottom = poster.TransformToAncestor(_wallHost).TransformBounds(new Rect(0, 0, poster.ActualWidth, poster.ActualHeight)).Bottom;
+            double coverBottom = poster.TransformToAncestor(_wallHost).TransformBounds(new Rect(0, 0, poster.ActualWidth, poster.ActualHeight)).Bottom + (ColView ? V6LabelRoom : 0); // v1.76 the labels under the covers
             double inset = _wallHost.ActualHeight - coverBottom; // the shared bottom inset
             double playBottom = _wallPlay.TransformToAncestor(_mtWallCap).TransformBounds(new Rect(0, 0, _wallPlay.ActualWidth, _wallPlay.ActualHeight)).Bottom;
             double below = _mtWallCap.ActualHeight - playBottom; // the caption's own room under its buttons
@@ -87,10 +87,12 @@ public partial class MainWindow
     /// first; the same list as the Rail view), then the Play Next rows whose game isn't already among them, in queue order.</summary>
     private List<object> ContinueWallData()
     {
-        var list = new List<object>(_tvRecent);
-        var shown = _tvRecent.Select(v => v.Id).ToHashSet();
-        foreach (var row in _vm.PlayNext)
-            if (row.Entry is not { } e || !shown.Contains(e.Id)) list.Add(row);
+        // v1.77 two sections: Continue (recently played, not Finished, not queued) and then Play Next (every queued row, in queue
+        // order; membership is only the queue). 1.73–1.76 merged a queued title into its recent poster, so a title just added could
+        // not be found, and a Finished title stayed.
+        var queued = _vm.PlayNext.Select(r => r.Id).ToHashSet(); // a row's id is its entry's id (set before the row has its Entry)
+        var list = new List<object>(_tvRecent.Where(v => !queued.Contains(v.Id)));
+        list.AddRange(_vm.PlayNext);
         return list;
     }
 

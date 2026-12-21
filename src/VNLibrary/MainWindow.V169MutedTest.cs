@@ -50,14 +50,15 @@ public partial class MainWindow
     }
 
     /// <summary>A hairline rule between the redesigned blocks (plum under muted TEST, slate under Muted).</summary>
-    private Brush MtRuleBrush => Fz(MtChosen ? PlumBorder : Color.FromRgb(0x3A, 0x45, 0x5E), 0x66);
+    private Brush MtRuleBrush => Fz(LightChosen ? Hex(TvAppearance.Day.Border) : MtChosen ? PlumBorder : Color.FromRgb(0x3A, 0x45, 0x5E), LightChosen ? (byte)0xCC : (byte)0x66);
 
     /// <summary>The focus ring for the current preset (white 3 px everywhere else).</summary>
     private void ApplyMtRing()
     {
         bool mt = MtOn;
-        PadNavigator.RingColor = mt ? PlumFocus : Colors.White;
+        PadNavigator.RingColor = LightOn ? Hex(TvAppearance.Day.Focus) : mt ? PlumFocus : Colors.White; // v1.80 Light: a navy ring
         PadNavigator.RingWidth = mt ? 4 : 3;
+        V80PutRing();
         MtSyncDiscover();
     }
 

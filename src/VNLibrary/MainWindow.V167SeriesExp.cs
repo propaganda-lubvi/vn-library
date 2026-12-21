@@ -30,7 +30,7 @@ public partial class MainWindow
 {
     /// <summary>Discover Details showing a Series part: opened from the Series shelf (from the library's Details, or from Details).</summary>
     private bool DdIsSeriesPart => TvDdOpen && _seriesReturnId is not null && (_ddTrail.Count == 0 ? _ddStandalone : DdTrailLabel == "Series part");
-    private bool DdExpActive => S.Settings.TvSeriesPartExperiment && DdIsSeriesPart && !_ddReadMore && !DdSingle;
+    private bool DdExpActive => S.Settings.TvSeriesPartExperiment && DdIsSeriesPart && !_ddReadMore && !DdSingle && !MtLay; // v1.75 Muted: the shared layout
 
     private bool _ddExpApplied, _ddExpShown, _ddExpHover, _ddExpPad, _ddExpPendingLoad, _ddExpHooked;
     private Point? _ddExpLastMouse;

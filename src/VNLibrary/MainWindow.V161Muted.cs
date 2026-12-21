@@ -33,10 +33,10 @@ public partial class MainWindow
     /// The Muted theme is in effect. v1.63 Muted is the default appearance: every profile that has not chosen OLED Black gets it,
     /// whatever tvTheme says ("" = the old Default, which no longer exists, "Muted", or anything unknown). OLED Black keeps its saved choice.
     /// </summary>
-    private bool MutedChosen => TvAppearance.EffectiveTheme(S.Settings.TvTheme, S.Settings.TvOledBlack) != TvAppearance.ThemeOledBlack; // v1.69 muted TEST builds on Muted
+    private bool MutedChosen => LightChosen || TvAppearance.EffectiveTheme(S.Settings.TvTheme, S.Settings.TvOledBlack) != TvAppearance.ThemeOledBlack; // v1.69 muted TEST builds on Muted; v1.80 Light too
     private bool MutedOn => _tv && MutedChosen;
     /// <summary>v1.69 the muted TEST preset (plum palette + the redesigned Library, Details and Discover screens) is chosen.</summary>
-    private bool MtChosen => TvAppearance.EffectiveTheme(S.Settings.TvTheme, S.Settings.TvOledBlack) == TvAppearance.ThemeMutedTest;
+    private bool MtChosen => !LightChosen && TvAppearance.EffectiveTheme(S.Settings.TvTheme, S.Settings.TvOledBlack) == TvAppearance.ThemeMutedTest; // v1.80 Light has its own palette
     /// <summary>v1.69 muted TEST is in effect (TV Mode).</summary>
     private bool MtOn => _tv && MtChosen;
     /// <summary>v1.70 the redesigned Library home, Details and Discover layouts (first shipped as muted TEST) are in effect: every Muted
@@ -73,7 +73,7 @@ public partial class MainWindow
             foreach (var (name, a, r, g, b) in ThemeService.DesignColors())
             {
                 if (name.Contains("Accent", StringComparison.Ordinal) || AccentTintKeys.Contains(name)) continue; // the accent: ApplyTvAccent
-                var m = MtChosen ? TvAppearance.MutedTestMap(a, r, g, b) : TvAppearance.MutedMap(a, r, g, b); // v1.69 muted TEST: plum
+                var m = LightChosen ? TvAppearance.LightMap(a, r, g, b) : MtChosen ? TvAppearance.MutedTestMap(a, r, g, b) : TvAppearance.MutedMap(a, r, g, b); // v1.69 muted TEST: plum; v1.80 Light
                 Put(name, Color.FromArgb(m.A, m.R, m.G, m.B));
             }
             // the chips behind tabs, crumb and clock and the Wallpaper caption backing: gone (the shared gradients carry that text);
@@ -85,7 +85,7 @@ public partial class MainWindow
             // card 79 % opaque, so the wallpaper and the previous screen's controls read through it. A denser blue-grey (94 %) keeps a
             // hint of translucency at the edges of the shadow but a readable surface behind text.
             Put("T_F51D1518", MutedCard);
-            if (MtChosen) MtPutExtras(); else MutedPutExtras(); // v1.69 plum page background, borders, focus; v1.70 Muted's own slate values for the shared layouts
+            if (LightChosen) V80PutLightExtras(); else if (MtChosen) MtPutExtras(); else MutedPutExtras(); // v1.69 plum page background, borders, focus; v1.70 Muted's own slate values for the shared layouts; v1.80 Light
         }
         // v1.61.1 inside a sheet the focused row's fill was a light 25 % white over a see-through card: it got lighter than the text could
         // carry on a bright wallpaper. Muted: a quiet steel tint; the white ring still marks focus.
@@ -121,7 +121,7 @@ public partial class MainWindow
 
     /// <summary>v1.61.1 Muted's dialog card colour (see ApplyTvMuted) and the focused row fill inside sheets.</summary>
     private Color MutedCard => Dusk(Color.FromArgb(0xF0, 0x1B, 0x23, 0x35));
-    private Brush MutedRowFocus => SheetBrush(new SolidColorBrush(MtChosen ? Color.FromArgb(0x40, 0xDC, 0xA0, 0xB3) : Color.FromArgb(0x38, 0x7E, 0x96, 0xC4)));
+    private Brush MutedRowFocus => SheetBrush(new SolidColorBrush(LightChosen ? Color.FromArgb(0x26, 0x1E, 0x3A, 0x64) : MtChosen ? Color.FromArgb(0x40, 0xDC, 0xA0, 0xB3) : Color.FromArgb(0x38, 0x7E, 0x96, 0xC4)));
 
     /// <summary>
     /// v1.69 one of Muted's code-set dusk-slate surface colours as the active preset shows it: unchanged under Muted, the plum
@@ -129,6 +129,7 @@ public partial class MainWindow
     /// </summary>
     private Color Dusk(Color c)
     {
+        if (LightChosen) return LightC(c); // v1.80 Light: the pale equivalent (same alpha and role)
         if (!MtChosen) return c;
         var m = TvAppearance.DuskToPlum(c.A, c.R, c.G, c.B);
         return Color.FromArgb(m.A, m.R, m.G, m.B);

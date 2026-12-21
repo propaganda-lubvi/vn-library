@@ -108,6 +108,7 @@ public partial class MainWindow
     {
         EnsureGsPage();
         var from = CurrentTvTab;
+        if (from != tab || !GsPageShown) MarkTvPageCut($"Game Shelf {TvTabName(from)} → {TvTabName(tab)}"); // v1.74.1
         if (TvDetailsOpen) CloseTvDetails("page changed", refocus: false, animate: false);
         if (TvCollectionsOpen) CloseTvCollectionsPage(refocus: false);
         if (DiscoverOpen) HideDiscoverPage();
@@ -122,7 +123,7 @@ public partial class MainWindow
         if (from != CurrentTvTab)
         {
             Log.Info($"TV Mode: Game Shelf {TvTabName(CurrentTvTab)} ({how})");
-            if (Animate) PageEntrance(TvPages, dir: Math.Sign(TvTabIndex(CurrentTvTab) - TvTabIndex(from)));
+            // v1.74.1 an immediate switch (no page-layer fade: see MarkTvPageCut)
         }
         Dispatcher.BeginInvoke(() => { if (GsPageShown && !GsDetailsOpen && !OverlayOpen) GsRestoreFocus(null); }, DispatcherPriority.Loaded);
     }

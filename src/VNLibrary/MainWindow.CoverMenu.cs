@@ -237,6 +237,7 @@ public partial class MainWindow
             EntryViewModel.SteamPlay = snap is null ? null : snap.For;
             EntryViewModel.SteamPlayWrittenUtc = snap?.FileWrittenUtc;
             foreach (var e in _vm.Entries) e.RefreshTimes();
+            if (_tv) { RefreshTvLists("Steam play time"); RefreshWall(); } // v1.81.1 Continue counts Steam's last-played dates too
             int known = snap is null ? 0 : _vm.Entries.Count(e => e.IsSteam && e.Model.SteamAppId is int a && snap.For(a) is not null);
             Log.Info(snap is null
                 ? $"Steam play time: not available ({why}); VN Library's own tracked time is shown"

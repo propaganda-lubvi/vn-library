@@ -200,6 +200,7 @@ public partial class MainWindow
         {
             _tv = false;
             _vm.Selected?.EnsureShotsLoaded(); // v1.67 the Desktop gallery tiles skipped while TV Mode was on
+            if (_deskDeferred) { _deskDeferred = false; _vm.Selected?.RefreshPersonal(); UpdateHeroText(); UpdateGallery(selectionChanged: true); } // v1.80
             ApplyTvOled(); // v1.38 OLED Black belongs to TV Mode only
             ApplyTvMuted(); // v1.61 so does Muted
             _tvClockTimer?.Stop();
@@ -356,7 +357,11 @@ public partial class MainWindow
     /// <summary>TV lists ignore the desktop search and filter: Continue = the five most recent games, Library = every edition.</summary>
     private void RefreshTvLists(string? why)
     {
-        var recent = RecentPlays.Pick(_vm.Entries.Select(e => e.Model), TvRecentMax).Select(m => _vm.Entries.First(e => e.Id == m.Id)).ToList(); // v1.29 the rail
+        // v1.29 the rail. v1.77 a Finished title leaves the regular Continue list (its status and history stay; it can still be queued)
+        // v1.81.1 "played" is the last-played date the app shows (EffectiveLastPlayedUtc: VN Library's own confirmed launch, or the Steam
+        // client's when it is later). Until 1.81.0 only VN Library's own launches counted, so a game started from Steam (CLANNAD,
+        // FLOWERS on the owner's profile) never reached Continue while its card said "Last played 30 Nov".
+        var recent = TvContinuePick();
         long sortStart = System.Diagnostics.Stopwatch.GetTimestamp();
         var all = TvLibraryOrder(_vm.View.Cast<EntryViewModel>()); // v1.17: the shelf's search, status filter; v1.36 the TV Library's own sort
         if (_steamViewBusy && DebugEnv("VNLIBRARY_DEBUG_STEAM_TIMING") == "1")
@@ -389,6 +394,15 @@ public partial class MainWindow
 
     }
 
+    /// <summary>TV Continue's recently played titles: any status but Finished, with a last-played date, newest first (one per entry).</summary>
+    private List<EntryViewModel> TvContinuePick() =>
+        _vm.Entries.Where(e => e.Status != ReadingStatus.Finished && e.EffectiveLastPlayedUtc is not null)
+            .GroupBy(e => e.Id).Select(g => g.First())
+            .OrderByDescending(e => e.EffectiveLastPlayedUtc)
+            .ThenBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)
+            .Take(TvRecentMax)
+            .ToList();
+
     private void UpdateTvEmptyStates()
     {
         bool cont = _tvPage == LibraryPage.Continue, lib = _tvPage == LibraryPage.Library, want = _tvPage == LibraryPage.WantToRead;
@@ -407,13 +421,13 @@ public partial class MainWindow
         UpdateTvSortLabels(); // v1.36
         if (lib && LibCarousel && _tvLibrary.Count > 0 && LibCarouselNeedsRebuild) RebuildLibCarousel();
         TvLibraryEmpty.Visibility = lib && !any ? Visibility.Visible : Visibility.Collapsed;
-        TvNoResults.Visibility = lib && any && _tvLibrary.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TvNoResults.Visibility = lib && any && _tvLibrary.Count == 0 && !ColAddWanted ? Visibility.Visible : Visibility.Collapsed; // v1.76 an empty manual collection offers + Add games instead
         TvFilterBar.Visibility = lib && (any || GamesActive) && !MutedBarHidden ? Visibility.Visible : Visibility.Collapsed; // v1.61.2 Muted: only the search row, after Search
         if (TvCollectionsOpen) TvLibraryScroll.Visibility = TvLibCarousel.Visibility = TvLibraryEmpty.Visibility = TvNoResults.Visibility = TvFilterBar.Visibility = Visibility.Collapsed; // v1.24 My Collections covers them
         UpdateTvCollectionHead(); // v1.25
         // v1.23: Want to read is a page here too (posters + the focused work's panel).
         // v1.40 a Search saved query with no matches keeps the page (toolbar and a short message), not "Nothing saved yet"
-        TvWantPage.Visibility = want && (_wantCards.Count > 0 || WantFiltering) ? Visibility.Visible : Visibility.Collapsed;
+        TvWantPage.Visibility = want ? Visibility.Visible : Visibility.Collapsed; // v1.75 the toolbar (Search VNDB, Add from phone) also with nothing saved
         TvWantEmpty.Visibility = want && _wantCards.Count == 0 && !WantFiltering ? Visibility.Visible : Visibility.Collapsed;
         TvWantNoMatch.Visibility = WantFiltering && _wantCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         TvWantPanel.Visibility = TvWantScroll.Visibility = _wantCards.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -463,13 +477,14 @@ public partial class MainWindow
     {
         var fromTab = CurrentTvTab;
         if (page != LibraryPage.Library) _tvColSub = false;
+        if (page != _tvPage || DiscoverOpen || TvCollectionsOpen || GsPageShown) MarkTvPageCut($"{TvTabName(fromTab)} → {page}"); // v1.74.1
         ShowTvPage(page);
         var toTab = CurrentTvTab;
         if (fromTab != toTab)
         {
             Log.Info($"TV Mode: {page} ({how})");
             // v1.19: a short fade-in of the new page (navigation itself is immediate; repeated presses never wait for it).
-            if (Animate) PageEntrance(TvPages, dir: Math.Sign(TvTabIndex(toTab) - TvTabIndex(fromTab))); // v1.27: along the five tabs
+            // v1.74.1 an immediate switch (1.19–1.74 faded the page layer in from 40 %: the scene behind it showed through, undimmed in Muted)
         }
         Dispatcher.BeginInvoke(() =>
         {
@@ -603,6 +618,7 @@ public partial class MainWindow
             if (TvRecentList.IsAncestorOf(el)) { TvContinueScroll.ScrollToVerticalOffset(0); return; } // v1.29 the rail with its title area
             if (TvLibCarouselCanvas.IsAncestorOf(el)) return; // v1.31 the carousel is always in view (a BringIntoView scrolled the page under the filters)
             else if (TvPlayNextList.IsAncestorOf(el) || TvQueueBar.IsAncestorOf(el)) show = TvQueueArea; // v1.27 posters and their bar together
+            else if (TvWantList.IsAncestorOf(el) && V7WantReveal(el)) return; // v1.77 whole rows (cover, caption and ring complete)
             else if ((TvLibraryList.IsAncestorOf(el) || TvWantList.IsAncestorOf(el)) && VisualTreeHelper.GetParent(el) is FrameworkElement caption) show = caption;
             if (!show.IsVisible) return;
             show.BringIntoView(new Rect(-24, -28, show.ActualWidth + 48, show.ActualHeight + 56));
@@ -760,7 +776,9 @@ public partial class MainWindow
         if (!OskOpen && !TvSheetOpen && (HandleBgPreviewPad(cmd) || HandleBgWebPad(cmd))) return true; // v1.51 background preview / web search
         if (!OskOpen && !TvSheetOpen && HandleBgResultsPad(cmd)) return true; // v1.50 background search results (keyboard too)
         if (!OskOpen && !TvSheetOpen && HandleGameMenuPad(cmd)) return true; // v1.54 the Game menu
+        if (cmd is NavCommand.TriggerPrev or NavCommand.TriggerNext && !V5TriggersWanted) return true; // v1.75 LT / RT: only where they browse screenshots
         if (_tvTransition) return true;
+        if (cmd is NavCommand.TriggerPrev or NavCommand.TriggerNext && V8DiscoverTriggers && !TvDdOpen) { V8StepMode(cmd == NavCommand.TriggerNext ? 1 : -1, cmd == NavCommand.TriggerNext ? "RT" : "LT"); QueueTvHints(); return true; } // v1.78 Discover modes
         if (HandleWelcomePad(cmd)) return true; // v1.26 welcome screen
         _tvDetailsFinishClose?.Invoke(); // v1.25: transitions never swallow a press
         SkipTvReveal();                  // v1.25: a press shows an opening collection at once
@@ -777,6 +795,7 @@ public partial class MainWindow
         bool inHeader = f is not null && TvHeader.IsAncestorOf(f) && f.IsVisible; // v1.27: the header is the same on every tab
         // v1.44.1 Details over these tabs (opened from My Profile) gets the input, not the tab page under it
         if (inHeader && cmd == NavCommand.Down && !TvDetailsOpen && WallHeaderDown(f!)) { QueueTvHints(); return true; } // v1.61.3 back to the selected poster
+        if (inHeader && cmd == NavCommand.Down && !TvDetailsOpen && DiscoverOpen && V80DiscoverHeaderDown(f!)) { QueueTvHints(); return true; } // v1.80 the toolbar (or the landing cards), not the rail
         if (!inHeader && !TvDetailsOpen && WallPad(f, cmd)) { QueueTvHints(); return true; } // v1.56 the Wallpaper view (strip, Continue actions, Down from the toolbar)
         if (TvCollectionsOpen && !inHeader && !TvDetailsOpen) { HandleTvCollectionsPad(cmd); return true; } // v1.24 My Collections
         if (DiscoverOpen && !inHeader && !TvDetailsOpen) { HandleTvDiscoverPad(cmd); return true; }       // v1.27 Discover tab
@@ -785,6 +804,7 @@ public partial class MainWindow
         if (TvDetailsOpen)
         {
             bool inPanel = f is not null && TvDetails.IsAncestorOf(f);
+            if (V5LibPad(inPanel ? f : null, cmd)) { QueueTvHints(); return true; } // v1.75 LB / RB titles, LT / RT screenshots, Read more link
             switch (cmd)
             {
                 case NavCommand.Back when _tvReadMore: SetTvReadMore(false, "B"); break; // v1.29: Read more closes first
@@ -814,6 +834,7 @@ public partial class MainWindow
             QueueTvHints();
             return true;
         }
+        if (_tvPage == LibraryPage.WantToRead && cmd == NavCommand.Up && f?.Tag is "wdiscover" && TvWantVndbSearch.IsVisible) { PadNavigator.SetFocus(TvWantVndbSearch); OnTvFocus(TvWantVndbSearch); QueueTvHints(); return true; } // v1.75 nothing saved: Up reaches the toolbar
         if (_tvPage == LibraryPage.WantToRead && cmd is NavCommand.Details or NavCommand.Menu)
         {
             // v1.23: Y goes to the shown work's main action; X opens its actions sheet (link, import, update, remove).
@@ -968,6 +989,7 @@ public partial class MainWindow
         if (!TvDetailsOpen && QueueKey(e)) return true; // v1.18 Ctrl+Up / Ctrl+Down / Delete on a Play Next row
         if (TvDetailsOpen && key is Key.Escape or Key.Back) { HandleTvPad(NavCommand.Back); return true; } // v1.29: Read more closes first
         if (TvDetailsOpen && key == Key.I) { HandleTvPad(NavCommand.Details); return true; } // v1.32 I = Y: Read more
+        if (V5LibKey(key)) return true; // v1.75 Page Up / Down titles, comma / period screenshots
         if (TvDetailsOpen && PageKeyScroll(key)) return true; // v1.21: Page Up / Down scroll About and Screenshots
         switch (key)
         {
@@ -1016,14 +1038,19 @@ public partial class MainWindow
         if (ShowTvDiscoverArt(v)) return; // v1.33 Discover: the focused suggestion's own backdrop
         if (ShowTvFocusArt(v)) return; // v1.50 Game Shelf Want to play / Discover: the focused poster's art
         var wantArt = WantArtSubject(); // v1.23: on Want to read, the focused saved work's cached wide art (or the theme)
-        var entry = WallPage == "Collections" ? _wallArtEntry?.Model : _tvPage == LibraryPage.WantToRead ? null : _vm.Selected?.Model; // v1.56 a collection tile: its member's wallpaper
+        var entry = WallPage == "Collections" ? _wallArtEntry?.Model : _tvPage == LibraryPage.WantToRead ? null
+            : WallOn && _vm.Selected is { } cur && !WallShows(cur) && WallSelectedData is EntryViewModel wsel ? wsel.Model // v1.74.1 the selection isn't
+            : WallOn && _vm.Selected is { } cur2 && !WallShows(cur2) && WallSelectedData is PlayNextRowViewModel { Entry: { } wq } ? wq.Model // on this page's strip:
+            : _vm.Selected?.Model; // the strip's own (focus moves there next); v1.56 a collection tile: its member's wallpaper
         if (entry is null && wantArt is null) { RestoreLastTitleArt($"{CurrentTvTab} has no title selected"); return; } // v1.56 keep the last title's wallpaper
+        string artKey = entry is not null ? $"vn:{entry.Id:N}" : $"want:{wantArt!.Value.Item.VnId}";
         NoteRotationSubject(entry?.Id); // v1.52 wallpaper rotation: a new title may change picture on open, and gets its own timer
         var effect = _tvArtEffect is { } te && te.Id == entry?.Id ? te.Effect : (RotationEffect?)null; _tvArtEffect = null;
         var paths = S.Paths; var shots = S.Screenshots;
         double w = Math.Max(1920, TvRoot.ActualWidth * VisualTreeHelperDpi());
         double frameW = TvArtHost.ActualWidth * VisualTreeHelperDpi(), frameH = TvArtHost.ActualHeight * VisualTreeHelperDpi(); // v1.67 the band it shows
-        Task.Run(() =>
+        // v1.74.1 Compute(peek: true) answers only from memory (decoded picture, colours and game-UI check all cached) and returns null otherwise
+        (HeroArtChoice? Choice, BitmapSource? Bmp, (Color, Color, Color) Colors, bool Ui, bool Band)? Compute(bool peek)
         {
             if (entry is null && wantArt is null) return (Choice: (HeroArtChoice?)null, Bmp: (BitmapSource?)null, Colors: Palette(null), Ui: false, Band: false);
             var choice = wantArt is { } wa ? ResolveWantArt(wa.Item, wa.Linked, paths, shots) : ResolveHeroArt(entry!, paths, shots, allowDownload: false, screenshotFallback: true);
@@ -1042,18 +1069,38 @@ public partial class MainWindow
             BitmapSource? bmp = null; bool band = false;
             if (choice.Display == HeroDisplay.Wide && choice.Path is not null && fill && native > 0 && Art.PixelSize(choice.Path) is { } nsz)
             {
-                bmp = LoadBandCached(choice.Path, decode, new ImageSize(nsz.Width, nsz.Height), (fr0 ?? ArtFraming.Default) with { Fit = ArtFit.Fill }, frameW, frameH);
+                bmp = LoadBandCached(choice.Path, decode, new ImageSize(nsz.Width, nsz.Height), (fr0 ?? ArtFraming.Default) with { Fit = ArtFit.Fill }, frameW, frameH, peek);
                 band = bmp is not null;
             }
-            bmp ??= choice.Display == HeroDisplay.Wide && choice.Path is not null ? LoadCached(choice.Path, decode) : null;
+            bmp ??= choice.Display == HeroDisplay.Wide && choice.Path is not null ? LoadCached(choice.Path, decode, peek) : null;
+            if (peek && bmp is null && choice.Display == HeroDisplay.Wide && choice.Path is not null) return null; // not decoded yet
             // v1.21: game UI in the backdrop (a screenshot, or a background the user chose): the artwork is kept as it is, and the
             // backing under the footer gets stronger so the game's own buttons don't read as launcher controls.
-            bool ui = bmp is not null && choice.Kind is HeroArtKind.Screenshot or HeroArtKind.Background && Art.GameUi(choice.Path)?.HasUi == true;
-            return (Choice: (HeroArtChoice?)choice, Bmp: bmp, Colors: Palette(paletteFrom), Ui: ui, Band: band);
-        }).ContinueWith(t =>
+            bool checkUi = bmp is not null && choice.Kind is HeroArtKind.Screenshot or HeroArtKind.Background;
+            if (peek && checkUi && !Art.GameUiKnown(choice.Path)) return null;
+            bool ui = checkUi && Art.GameUi(choice.Path)?.HasUi == true;
+            var colors = peek ? PalettePeek(paletteFrom) : Palette(paletteFrom);
+            if (colors is null) return null;
+            return (Choice: (HeroArtChoice?)choice, Bmp: bmp, Colors: colors.Value, Ui: ui, Band: band);
+        }
+        // v1.74.1 a page switch whose picture is already in memory shows it in the same frame as the new page (no theme frame, no wait)
+        if (TvPageCutActive)
+        {
+            (HeroArtChoice? Choice, BitmapSource? Bmp, (Color, Color, Color) Colors, bool Ui, bool Band)? now = null;
+            try { now = Compute(peek: true); } catch (Exception ex) { Log.Warn($"TV scene: in-memory check failed: {ex.Message}"); }
+            if (now is { } ready) { Apply(ready, inMemory: true); return; }
+        }
+        CutStaleTvArt(artKey, entry?.Title ?? wantArt?.Item.Title ?? ""); // v1.74.1 a page switch never shows the new page over another title's picture
+        Task.Run(() => Compute(peek: false)!.Value).ContinueWith(t =>
         {
             if (t.IsFaulted || v != _tvArtVersion || !_tv) return;
-            var (choice, bmp, (l, m, r), ui, band) = t.Result;
+            Apply(t.Result, inMemory: false);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+
+        void Apply((HeroArtChoice? Choice, BitmapSource? Bmp, (Color, Color, Color) Colors, bool Ui, bool Band) res, bool inMemory)
+        {
+            var (choice, bmp, (l, m, r), ui, band) = res;
+            if (inMemory) Log.Info($"TV scene: '{entry?.Title ?? wantArt?.Item.Title}' ready in memory: shown with the new page");
             // v1.53 Want to read: a saved work with no cached picture yet gets its first suitable VNDB screenshot now (it used to wait
             // for Update from VNDB or Details, so the page stayed blank behind the cards); the answer applies only if it is still focused
             if (wantArt is { } wa2 && bmp is null && wa2.Item.BackgroundArt is null && _wantArtAsked.Add(wa2.Item.VnId)) _ = CacheWantArtAsync(wa2.Item);
@@ -1091,11 +1138,12 @@ public partial class MainWindow
             if (setEffect is { } ran) Log.Info($"Wallpaper rotation: scene for '{entry?.Title}' changed with {Core.Models.WallpaperSetStore.EffectName(ran)}"); // v1.53 the effect that actually ran
             else if (effect is not null && entry is not null) Log.Info($"Wallpaper rotation: scene for '{entry.Title}' changed with the title Crossfade (a return to the title)");
             _tvArtShownFor = entry?.Id;
+            NoteTvArtShown(artKey); // v1.74.1
             if (bmp is not null && entry is not null) _lastUsableArt[WallShelfKey] = entry.Id; // v1.58 the empty Discover page prefers it
             _tvArtFrontA = !_tvArtFrontA;
             if (bmp is not null)
                 Dispatcher.BeginInvoke(() => Log.Info($"TV Mode: backdrop {bmp.PixelWidth}x{bmp.PixelHeight} on {TvArtHost.ActualWidth * VisualTreeHelperDpi():0}px: {(back.LastLimited ? "kept sharp (limited enlargement, colour gradient around it)" : "fills the screen")}"), DispatcherPriority.Background);
-        }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
 
         static Color Tone(Color c, double k) => Color.FromRgb((byte)(c.R * k), (byte)(c.G * k), (byte)(c.B * k));
     }

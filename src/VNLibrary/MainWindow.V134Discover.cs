@@ -201,6 +201,7 @@ public partial class MainWindow
         _dpFrameVer++;
         _dpId = id;
         _dpShots = []; _dpIndex = -1;
+        if (V8PreviewOn) { V8ShowPreview(r, id, v); V9SyncBg("selection", keepWhileLoading: true); return; } // v1.78 one pass when VNDB's answer is in memory; the frame keeps its size
         // Nothing of the previous title stays: its picture goes at once (the passive backdrop shows until this one's arrives).
         TvDiscoverHeroArt.BeginAnimation(OpacityProperty, null); TvDiscoverHeroArt.Opacity = 0; TvDiscoverHeroImg.Source = null;
         UpdateDiscoverPager();
@@ -246,6 +247,7 @@ public partial class MainWindow
                 Log.Info($"TV Discover preview: {id} {(t.IsFaulted ? "details failed" : "no details")} → backdrop only");
                 return;
             }
+            if (V8PreviewOn) { V8FillFromVn(vn, r, "arrived"); return; } // v1.78
             var tags = vn.Tags.Where(x => x.Spoiler == 0 && !x.Lie && x.Category == "cont").OrderByDescending(x => x.Rating).Select(x => x.Name);
             TvDiscoverTags.Text = DiscoverTagLine(tags, TvDiscoverTags.Text);
             string syn = Core.Vndb.VndbText.Clean(vn.Description);
@@ -277,17 +279,21 @@ public partial class MainWindow
         UpdateDiscoverPager();
         var shot = _dpShots[i];
         var cache = S.Screenshots;
+        if (V8PreviewOn && V8ShowCachedFrame(id, i, shot, how)) { V9SyncBg("screenshot (kept)"); if (changed && how != "initial") Cue(UiCue.Navigate, "screenshot"); return; } // v1.78 a visited picture at once
         // v1.35 the full-size VNDB picture (never its thumbnail), decoded at most at the screen's width and never above its own
         double dpi = VisualTreeHelperDpi();
         double screenW = Math.Max(1, TvDiscoverHero.ActualWidth > 0 ? TvDiscoverHero.ActualWidth * dpi : TvRoot.ActualWidth * dpi);
         double screenH = Math.Max(1, TvDiscoverHero.ActualHeight > 0 ? TvDiscoverHero.ActualHeight * dpi : TvRoot.ActualHeight * dpi);
-        int decode = (int)Math.Min(3840, Math.Max(1280, screenW));
+        bool v8 = V8PreviewOn;
+        int decode = v8 ? V8DecodeWidth() : (int)Math.Min(3840, Math.Max(1280, screenW)); // v1.78 about the drawn size (kept in memory)
         int delay = int.TryParse(DebugEnv("VNLIBRARY_DEBUG_SHOT_DELAY"), out int d) ? d : 0;
         Task.Run(async () =>
         {
             if (delay > 0) await Task.Delay(delay);
             var path = cache.TryGet(shot.Url) ?? await cache.GetAsync(shot.Url);
+            if (fv != System.Threading.Volatile.Read(ref _dpFrameVer)) return default((BitmapSource Big, BitmapSource? Soft)?); // v1.78 left already: no decode
             if (path is null || Art.LoadUpTo(path, decode) is not { } big) return default((BitmapSource Big, BitmapSource? Soft)?);
+            if (v8) return (big, null);
             // a low-resolution picture gets its own soft copy for the backdrop layer behind it
             bool limited = HeroLayout.Limited(big.PixelWidth, big.PixelHeight, screenW, screenH);
             return (big, limited ? Art.LoadSoft(path, 240, 5) : null);
@@ -300,6 +306,13 @@ public partial class MainWindow
                 return;
             }
             string how2 = PlaceDiscoverHero(bmp, softCopy);
+            if (v8 && V8PreviewOn)
+            {
+                V8ShowLoadedFrame(bmp, shot, decode); // v1.78 kept for the next visit; fades in only over an empty frame
+                V9SyncBg("screenshot loaded"); // v1.79
+                Log.Info($"TV Discover preview: {id} frame {i + 1} / {_dpShots.Count} shown ({how}; decoded {bmp.PixelWidth}x{bmp.PixelHeight} for the redesigned hero; {how2})");
+                return;
+            }
             TvDiscoverHeroImg.Source = bmp;
             if (!Animate || DebugNoFx("art")) { TvDiscoverHeroArt.BeginAnimation(OpacityProperty, null); TvDiscoverHeroArt.Opacity = 1; }
             else if (TvDiscoverHeroArt.Opacity < 1) TvDiscoverHeroArt.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Ms(220)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
@@ -373,6 +386,7 @@ public partial class MainWindow
         TvDiscoverShotNext.Opacity = _dpIndex < n - 1 ? 1 : 0.3;
         TvDiscoverShotCount.Text = show && _dpIndex >= 0 ? $"Screenshot {_dpIndex + 1} / {n}" : "";
         AutomationProperties.SetName(TvDiscoverShotSel, show ? $"Screenshot {_dpIndex + 1} of {n}. Left and Right change it" : "Screenshot selector");
+        V8SyncShotPill(); // v1.78
     }
 
     private void TvDiscoverShotPrev_Click(object sender, RoutedEventArgs e) { e.Handled = true; StepDiscoverFrame(-1, "chevron click"); }

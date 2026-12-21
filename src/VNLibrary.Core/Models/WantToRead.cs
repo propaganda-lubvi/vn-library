@@ -67,6 +67,9 @@ public sealed record WantToReadItem
     public WantArtOverride? BackgroundArt { get; init; }
     /// <summary>v1.31 the user's poster (the shelf cover); null = the VNDB cover. Kept by Update from VNDB.</summary>
     public WantArtOverride? PosterArt { get; init; }
+    /// <summary>v1.75 the edition the user saved (a verified VNDB release: its name, date and, when VNDB links one, its Steam AppID).
+    /// Null = the work itself. Chosen from Search VNDB (an exact release title, or the release a Steam URL / AppID belongs to); never guessed.</summary>
+    public WantEdition? Edition { get; init; }
 
     /// <summary>The same rule as library covers: a flagged cover is hidden (and not cached) only with Hide NSFW artwork on (v1.39).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -150,6 +153,7 @@ public static class WantToRead
                 // v1.31 the user's artwork is only changed by SetArt (choose / reset), never by a details update
                 BackgroundArt = old.BackgroundArt,
                 PosterArt = old.PosterArt,
+                Edition = item.Edition ?? old.Edition, // v1.75 changed only by saving another edition
             };
         }
         // Duplicates that came in some other way (an older file, a merge) collapse to the first occurrence.

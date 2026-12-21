@@ -147,7 +147,7 @@ public sealed record LibraryFilter(bool FavoritesOnly = false, IReadOnlySet<Read
             var names = t.Select(id => tagName(id) ?? "(deleted tag)").OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).Select(n => "#" + n).ToList();
             if (names.Count > 0) parts.Add(string.Join(" or ", names));
         }
-        if (Source != SourceFilter.Any) parts.Add(Source == SourceFilter.Steam ? "Steam" : "On this PC");
+        if (Source != SourceFilter.Any) parts.Add(Source == SourceFilter.Steam ? "Steam" : "Local games"); // v1.77 was "On this PC"
         if (Played != PlayedFilter.Any) parts.Add(Played == PlayedFilter.Played ? "Played" : "Never played");
         return parts.Count == 0 ? "All" : string.Join(" · ", parts);
     }

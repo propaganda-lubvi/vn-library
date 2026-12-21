@@ -78,6 +78,7 @@ public partial class MainWindow
         var from = CurrentTvTab;
         if (from != tab && _vm.Status.Length > 0) { Log.Info($"Status cleared on the way to {TvTabTitle(tab)}: “{_vm.Status}”"); _vm.SetStatus(""); } // v1.55 a status belongs to the screen that said it
         var swTab = System.Diagnostics.Stopwatch.StartNew(); // v1.30 hitch measurement
+        if (from != tab) MarkTvPageCut($"{TvTabTitle(from)} → {TvTabTitle(tab)}"); // v1.74.1 one coherent cut (page layer and scene)
         if (TvDetailsOpen) CloseTvDetails("page changed", refocus: false, animate: false);
         if (GsDetailsOpen) CloseGsDetails("page changed", refocus: false); // v1.45
         if (GamesActive && tab is TvTab.Want or TvTab.Discover) { ShowGsPage(tab, how); WatchTvFrames($"{TvTabName(from)} → {TvTabName(CurrentTvTab)} ({how})", swTab); return; } // v1.45 Game Shelf's own pages
@@ -102,16 +103,19 @@ public partial class MainWindow
         if (from != now)
         {
             if (tab is TvTab.Collections or TvTab.Discover) Log.Info($"TV Mode: {TvTabName(now)} ({how})");
-            if (tab is TvTab.Collections or TvTab.Discover && Animate) PageEntrance(TvPages, dir: Math.Sign(TvTabIndex(now) - TvTabIndex(from)));
+            // v1.74.1 an immediate switch (the page-layer fade is gone; MarkTvPageCut above)
         }
         UpdateTvTabs();
+        // v1.74.1 the scene once more now that the page is built (its strip's selection, its collection tile): the first frame of the new
+        // page shows the destination's own picture (in memory) or the theme, never the previous page's selection
+        if (from != CurrentTvTab && TvPageCutActive && !GsPageShown) UpdateTvArt();
         if (from != CurrentTvTab) WatchTvFrames($"{TvTabName(from)} → {TvTabName(CurrentTvTab)} ({how})", swTab);
     }
 
     /// <summary>Back on the My Collections tab: the tile focused last (or the first one).</summary>
     private void FocusTvCollectionTile(Guid? id)
     {
-        if (WallPage == "Collections" && FocusWall(CollectionTiles().FirstOrDefault(t => t.Id == id))) return; // v1.56 the Wallpaper view
+        if (WallPage == "Collections" && FocusWall(OverviewTiles().FirstOrDefault(t => t.Id == id))) return; // v1.56 the Wallpaper view
         var tiles = TvCollectionsGrid.Children.OfType<Button>().ToList();
         if (tiles.Count == 0) return;
         var t = tiles.FirstOrDefault(b => b.DataContext is CollectionTile ct && ct.Id == id) ?? tiles[0];
@@ -188,6 +192,7 @@ public partial class MainWindow
             foreach (var s in new UIElement[] { TvBrandIcon, TvBrandText, TvSettingsText, TvClock, TvDesktopText, TvPhoneSyncText, TvWindowButton, TvDesktopButton, TvHeadSearchText, TvHeadFiltersText }) s.Visibility = Visibility.Visible;
             if (TvHeadNoCustom.Tag is "fit") TvHeadNoCustom.Visibility = Visibility.Visible; // v1.61.3 only if the fit hid it (UpdateQuickOpener decides whether it applies)
             foreach (var s in gone) s.Visibility = Visibility.Collapsed;
+            if (_v8HeaderApplied) foreach (var s in V8HeaderHidden) s.Visibility = Visibility.Collapsed; // v1.78 in the Menu drawer
             TvBrandRule.Margin = slim ? new Thickness(24, 0, 20, 0) : new Thickness(36, 0, 24, 0);
             TvShelfSwitch.Margin = new Thickness(slim ? 0 : 22, 0, 0, 0);
             int hidden = 0;
@@ -340,6 +345,7 @@ public partial class MainWindow
             ((TextBlock)badge.Child).Text = text ?? "";
             badge.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         }
+        V8RailBadges(rail); // v1.78 Saved as a check mark
     }
 
     private List<EntryViewModel> LibraryEditionsOf(string vnId) =>
@@ -585,6 +591,7 @@ public partial class MainWindow
         bool inForm = f is not null && _discoverRoot?.IsAncestorOf(f) == true;
         bool inStrip = f is not null && TvDiscoverInStrip(f);
         if (cmd is NavCommand.PrevTab or NavCommand.NextTab) { StepTvTab(cmd == NavCommand.NextTab ? 1 : -1, cmd == NavCommand.NextTab ? "RB" : "LB"); return; }
+        if (!inForm && V8DiscoverPad(f, cmd)) return; // v1.78 A Details, X Want to read, Y Refine, LT / RT modes, the preview's arrows
         if (!inForm && !inStrip) { FocusTvDiscover(); return; }
         if (inForm)
         {
@@ -626,6 +633,7 @@ public partial class MainWindow
             return;
         }
         if (MtStartPad(f, cmd)) return; // v1.69 muted TEST: the 2×2 cards and the mood chips
+        if (V80DiscoverToolbarPad(f, cmd)) return; // v1.80 Left / Right in reading order, Down to the selected suggestion
         switch (cmd)
         {
             case NavCommand.Left or NavCommand.Right:

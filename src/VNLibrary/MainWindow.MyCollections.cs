@@ -156,6 +156,7 @@ public partial class MainWindow
         TvCollectionHeadName.Text = _vm.CollectionLabel;
         string? rule = SmartCollections.Get(_vm.ActiveCollectionId, GamesActive)?.Rule ?? _vm.SmartRules.Get(_vm.ActiveCollectionId)?.Filter.RuleText(_vm.TagName); // v1.26: user rules too
         TvCollectionHeadCount.Text = CollectionMosaic.CountText(_vm.ActiveCollectionId is Guid g ? _vm.CollectionCount(g) : _vm.Entries.Count) + (rule is not null ? $" · {rule}" : "");
+        V6ColHead(); // v1.76 the opened view's breadcrumb
     }
 
     /// <summary>Header first, then the poster rows: all posters of a row together, a small shared rise; rows further down start together.</summary>

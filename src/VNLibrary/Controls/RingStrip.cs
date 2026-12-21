@@ -94,6 +94,11 @@ public sealed class RingStrip
     public double Inset { get; set; }
     /// <summary>v1.74 a plain row that never wraps (My Collections' rail ends in its + New tile).</summary>
     public bool NoWrap { get; set; }
+    /// <summary>v1.77 a plain strip rests on its card grid after a move to a card (My Collections): the leftmost card in view is whole,
+    /// label and focus ring included, except at the strip's far end.</summary>
+    public bool SnapPlain { get; set; }
+    /// <summary>v1.77 how far a plain strip can scroll (0 when everything fits).</summary>
+    public double PlainMax => LinearMax;
     private double Anchor => Margin - Inset;
 
     /// <summary>v1.63 the card grid: at these positions every poster's left edge is a whole number of steps from the view's left edge
@@ -294,6 +299,13 @@ public sealed class RingStrip
         }
         if (Math.Abs(delta) < 0.5) { if (!_coasting) Stop(); return; }
         double toPlain = Math.Clamp(from + delta, 0, LinearMax);
+        if (SnapPlain && step > 1)
+        {
+            // v1.77 on the card grid: card k starts at the row's margin when the offset is k steps (its ring has that margin's room)
+            double snapped = delta < 0 ? Math.Floor((toPlain + 0.5) / step) * step : Math.Ceiling((toPlain - 0.5) / step) * step;
+            toPlain = Math.Clamp(snapped, 0, LinearMax);
+            if (Math.Abs(toPlain - from) < 0.5) { if (!_coasting) Stop(); return; }
+        }
         GlideTo(toPlain, animate);
     }
 

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -105,6 +105,8 @@ public partial class MainWindow
             else _wantSurface.SetResourceReference(Border.BackgroundProperty, "BgBrush");
         }
         SyncWantPhoneEntry();
+        V8SyncWant(); // v1.78
+        if (_tv) V9SyncBg("Want to read surface"); // v1.79
         var v = on ? Visibility.Visible : Visibility.Collapsed;
         if (_wantSurface.Visibility != v)
         {
@@ -119,6 +121,7 @@ public partial class MainWindow
     /// </summary>
     private void SyncWantPhoneEntry()
     {
+        if (_v8HeaderApplied) { if (TvPhoneSyncButton.Visibility != Visibility.Collapsed) TvPhoneSyncButton.Visibility = Visibility.Collapsed; return; } // v1.78 phone actions are in the Menu drawer
         bool hide = WantFlatPage && TvWantPage.IsVisible && TvWantPhone.Visibility == Visibility.Visible;
         var v = hide ? Visibility.Collapsed : Visibility.Visible;
         if (TvPhoneSyncButton.Visibility == v) return;
@@ -148,6 +151,8 @@ public partial class MainWindow
             g.Columns = cols;
             Log.Info($"TV Want to read: grid {cols} columns, cover {card:0}x{coverH:0} (column {avail:0})");
         }
+        V7QueueWantRows(); // v1.77 a whole number of rows in view
+        V8WantCaptions(); // v1.78 covers only unless Show card metadata
     }
 
     private static T? FindVisual<T>(DependencyObject root) where T : DependencyObject

@@ -12,7 +12,9 @@ public enum NavCommand { Up, Down, Left, Right, Accept, Back, Menu, PrevTab, Nex
     /// <summary>v1.61.2 a fresh press of a button with no command of its own (View, a stick click, a trigger): wakes Wallpaper Only.</summary>
     AnyPress,
     /// <summary>v1.61.3 View pressed and released alone before the hold time (Quick actions in the Wallpaper view).</summary>
-    ViewTap }
+    ViewTap,
+    /// <summary>v1.75 LT / RT pulled (a fresh pull past 60 %, released below 30 %): previous / next screenshot where a page browses them.</summary>
+    TriggerPrev, TriggerNext }
 
 /// <summary>v1.35 the raw left-stick marks.</summary>
 public static class NavCommands
@@ -60,7 +62,7 @@ public sealed class PadNavInput
     private NavCommand? _dir;
     private double _repeatIn;
     private bool _dirFromStick;
-    private bool _viewDown, _viewFired, _viewSpoiled, _trig;
+    private bool _viewDown, _viewFired, _viewSpoiled, _trig, _lt, _rt;
     private double _viewFor;
     /// <summary>v1.61.2 how long View must be held alone for <see cref="NavCommand.ViewHold"/>.</summary>
     public const double ViewHoldSeconds = 0.7;
@@ -126,6 +128,11 @@ public sealed class PadNavInput
         bool trig = s.LeftTrigger > 0.6f || s.RightTrigger > 0.6f;
         if (trig && !_trig) output.Add(NavCommand.AnyPress);
         _trig = trig;
+        // v1.75 each trigger on its own: LT = TriggerPrev, RT = TriggerNext (pages that browse screenshots use them; others drop them)
+        bool lt = s.LeftTrigger > 0.6f || (_lt && s.LeftTrigger > 0.3f), rt = s.RightTrigger > 0.6f || (_rt && s.RightTrigger > 0.3f);
+        if (lt && !_lt) output.Add(NavCommand.TriggerPrev);
+        if (rt && !_rt) output.Add(NavCommand.TriggerNext);
+        _lt = lt; _rt = rt;
         // v1.61.2 View held alone (no other button or direction while it is down) for ViewHoldSeconds: ViewHold, once per hold.
         // View + Menu and LB + RB + View stay the overlay's chords (another button spoils the hold).
         ulong view = GamepadSnapshot.Bit(PadButton.Back);

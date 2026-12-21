@@ -20,7 +20,7 @@ public static class SmartCollections
     public static readonly Smart Recent = new(new("5a3e0001-0000-4000-8000-00000000f005"), "Recently played", "Played in the last 14 days", "",
         (e, now) => e.LastPlayedUtc is DateTime t && now - t <= RecentWindow && t <= now.AddMinutes(5));
     public static readonly Smart Steam = new(new("5a3e0001-0000-4000-8000-00000000f006"), "Steam", "Steam editions", "", (e, _) => e.Source == EntrySource.Steam);
-    public static readonly Smart Local = new(new("5a3e0001-0000-4000-8000-00000000f007"), "On this PC", "Local (non-Steam) editions", "", (e, _) => e.Source == EntrySource.Local);
+    public static readonly Smart Local = new(new("5a3e0001-0000-4000-8000-00000000f007"), "Local games", "Non-Steam games" /* v1.77 was "On this PC" (same id and rule: non-Steam entries only) */, "", (e, _) => e.Source == EntrySource.Local);
 
     public static readonly IReadOnlyList<Smart> All = [Favorites, Reading, OnHold, Unfinished, Recent, Steam, Local];
 
@@ -39,7 +39,7 @@ public static class SmartCollections
         else if (s.Id == OnHold.Id) rule = "Games with the status On hold (paused for now)";
         else if (s.Id == Unfinished.Id) rule = "Played at least once, not Finished";
         else if (s.Id == Steam.Id) rule = "Games on Steam";
-        else if (s.Id == Local.Id) rule = "Games on this PC outside Steam";
+        else if (s.Id == Local.Id) rule = "Non-Steam games";
         return name is null && rule is null ? s : s with { Name = name ?? s.Name, Rule = rule ?? s.Rule };
     }
 

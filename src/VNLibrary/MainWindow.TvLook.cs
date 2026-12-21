@@ -34,7 +34,7 @@ public partial class MainWindow
         foreach (var k in keys) res.Remove(k);
         _osk?.Resources.Clear();
         // v1.38 OLED Black: while the accent follows the theme it is near-white (white focus and primary actions)
-        string? hex = accent.Hex ?? (S.Settings.TvOledBlack && _tv ? TvAppearance.OledAccentHex : MtChosen && _tv ? TvAppearance.Plum.Accent : MutedChosen && _tv ? TvAppearance.MutedAccentHex : null); // v1.61 Muted: dusk blue; v1.69 muted TEST: dusty rose
+        string? hex = accent.Hex ?? (LightChosen && _tv ? TvAppearance.LightAccentHex : S.Settings.TvOledBlack && _tv ? TvAppearance.OledAccentHex : MtChosen && _tv ? TvAppearance.Plum.Accent : MutedChosen && _tv ? TvAppearance.MutedAccentHex : null); // v1.80 Light: navy // v1.61 Muted: dusk blue; v1.69 muted TEST: dusty rose
         if (hex is null) { Log.Info("TV accent: follows the theme"); return; }
         var c = TvAppearance.Parse(hex);
         Color C((byte R, byte G, byte B) x, byte a = 0xFF) => Color.FromArgb(a, x.R, x.G, x.B);
@@ -74,6 +74,7 @@ public partial class MainWindow
         {
             // v1.38 OLED Black: true black, no artwork, no gradient, no scrim
             TvArtGradient.Background = Brushes.Black;
+            _tvArtShownKey = null; // v1.74.1
             TvArtA.Source = TvArtB.Source = null;
             TvArtA.Opacity = TvArtB.Opacity = 0;
             ApplyTvDim(); // v1.53 OLED Black: never dimmed (nothing to dim)
@@ -83,6 +84,7 @@ public partial class MainWindow
         string mode = TvBackgroundMode;
         ApplyTvDim(); // v1.53 the same single layer for every background mode
         if (mode == TvAppearance.BackgroundArtwork) return false;
+        _tvArtShownKey = null; // v1.74.1 a fixed image or the theme (no title picture)
         if (S.Settings.TvBackground == TvAppearance.BackgroundImage && mode == TvAppearance.BackgroundTheme && _tvMissingLogged != S.Settings.TvBackgroundImage)
         {
             _tvMissingLogged = S.Settings.TvBackgroundImage;

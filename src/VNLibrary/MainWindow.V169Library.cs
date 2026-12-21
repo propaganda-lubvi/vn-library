@@ -118,7 +118,7 @@ public partial class MainWindow
     private void MtUpdateWallCap()
     {
         if (!_mtWallApplied || _mtWallCap is null) return;
-        var vm = WallSelectedData as EntryViewModel;
+        var vm = V6CapSubject(); // v1.76 the Add games tile keeps the last game's summary
         _mtWallCap.Visibility = vm is null ? Visibility.Collapsed : Visibility.Visible;
         if (vm is null) return;
         bool games = GamesActive;
@@ -130,6 +130,7 @@ public partial class MainWindow
             ReadingStatus.PlanToRead => games ? "PLAN TO PLAY" : "PLAN TO READ",
             _ => vm.IsFavorite ? "FAVORITE" : "IN YOUR LIBRARY",
         };
+        if (V6ColKicker(vm) is { } ck) kick = ck; // v1.76 an opened collection: "1 OF 2" (the status is in the facts, once)
         _mtWallKicker!.Text = string.Join(" ", kick.ToCharArray());
         string? alt = vm.Model.Vndb?.OriginalTitle;
         _mtWallAlt!.Text = AltLine(alt, vm.Title); // v1.73 Show original titles
@@ -139,6 +140,7 @@ public partial class MainWindow
         bool resume = st == ReadingStatus.Reading && vm.EffectivePlaySeconds is > 0;
         MtSetPlayLabel(resume ? "Resume" : null);
         AutomationProperties.SetName(_mtWallCap, $"{vm.Title}: {kick.ToLowerInvariant()}");
+        V6PlaceLabels(); // v1.76 the selected cover's label
     }
 
     /// <summary>Status · Played · Last session (only what is known; Status always, "Not set" when none).</summary>
@@ -146,8 +148,8 @@ public partial class MainWindow
     {
         var now = DateTime.UtcNow;
         var f = new List<(string, string, bool)> { ("Status", vm.Status is null ? "Not set" : ReadingStatusText.Name(vm.Status, GamesActive), vm.Status is not null) };
-        f.Add(("Played", vm.EffectivePlaySeconds is long s && s > 0 ? PlayTimeText.Duration(TimeSpan.FromSeconds(s)) : "Not yet", false));
-        if (vm.EffectiveLastPlayedUtc is DateTime lp) f.Add(("Last session", RelativeTime.FormatLong(lp, now), false));
+        f.Add(("Played", vm.EffectivePlaySeconds is long s && s > 0 ? PlayTimeText.Duration(TimeSpan.FromSeconds(s)) : vm.EffectiveLastPlayedUtc is not null ? "No time recorded" : "Not yet", false)); // v1.75 a dated session without a duration
+        if (vm.EffectiveLastPlayedUtc is DateTime lp) f.Add(("Last session", V7LastSessionText(lp, now), false));
         return f;
     }
 
@@ -230,7 +232,7 @@ public partial class MainWindow
             _mtDetMenu = new Button { Style = (Style)FindResource("TvQuietButton"), Tag = "dmtmenu", Height = 72, Width = 76, Padding = new Thickness(0), Margin = new Thickness(0, 0, 22, 14), Content = dots, Visibility = Visibility.Collapsed };
             AutomationProperties.SetName(_mtDetMenu, "More actions (game menu)");
             AutomationProperties.SetHelpText(_mtDetMenu, "More actions");
-            _mtDetMenu.Click += (_, _) => OpenTvGameMenu(_mtDetMenu);
+            _mtDetMenu.Click += (_, _) => V6LibMore(_mtDetMenu); // v1.76 the actions that did not fit, then the game menu
             TvDetailsActions.Children.Insert(TvDetailsActions.Children.IndexOf(TvDetailsPlay) + 1, _mtDetMenu);
         }
         _mtDetApplied = on;
@@ -241,6 +243,7 @@ public partial class MainWindow
         _mtDetAlt.Visibility = _mtDetAlt.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         TvDetailsInfo.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         if (on) TvDetailsLastLine.Visibility = Visibility.Collapsed;
+        TvDetailsEdition.Text = on && V5LibOn ? vm.DetailsEditionLineBesidePill : vm.DetailsEditionText; // v1.80 the state pill carries "on Steam" (see FillTvDetailsText)
         bool plainEdition = string.IsNullOrWhiteSpace(TvDetailsEdition.Text) || TvDetailsEdition.Text.Trim() == "Standalone";
         TvDetailsEdition.Visibility = on && plainEdition ? Visibility.Collapsed : Visibility.Visible;
         _mtDetMenu!.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -268,6 +271,8 @@ public partial class MainWindow
             if (resume) pt.Text = "Resume"; else if (BindingOperations.GetBinding(pt, TextBlock.TextProperty) is null) pt.SetBinding(TextBlock.TextProperty, new Binding("PlayLabel"));
         }
         if (on) Log.Info($"muted TEST Details: '{vm.Title}' alt '{_mtDetAlt.Text}', rows {string.Join(" | ", MtEntryFacts(vm).Select(r => $"{r.Label} {r.Value}"))}");
+        V5ApplyLib(vm); // v1.75 the shared Details layout
+        V5LibActions();
     }
 
     private bool _mtRowsCompact;

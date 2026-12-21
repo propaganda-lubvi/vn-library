@@ -28,7 +28,8 @@ public partial class MainWindow
     private DispatcherTimer? _idleTimer;
     private Grid? _idleRoot;
     private StackPanel? _idleBlock;
-    private TextBlock? _idleTime, _idleDate, _idleTitle;
+    private TextBlock? _idleTime, _idleDate, _idleTitle, _idleTitleName;
+    private StackPanel? _idleTitleRow;
     private bool _displayHeld;
     private int _idleSeed;
     private POINT _idleCursor;
@@ -115,8 +116,13 @@ public partial class MainWindow
         _idleBlock = new StackPanel();
         _idleTime = new TextBlock { FontSize = 132, FontWeight = FontWeights.Light, Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8)) };
         _idleDate = new TextBlock { FontSize = 38, Margin = new Thickness(6, 2, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(0x8C, 0x8C, 0x8C)) };
-        _idleTitle = new TextBlock { FontSize = 28, Margin = new Thickness(6, 22, 0, 0), MaxWidth = 900, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = new SolidColorBrush(Color.FromRgb(0x6E, 0x6E, 0x6E)) };
-        _idleBlock.Children.Add(_idleTime); _idleBlock.Children.Add(_idleDate); _idleBlock.Children.Add(_idleTitle);
+        // v1.81.1 "Last opened · " never trims; the title alone gets a one-line ellipsis, sized to the room right of the block's position
+        var grey = new SolidColorBrush(Color.FromRgb(0x6E, 0x6E, 0x6E));
+        _idleTitle = new TextBlock { FontSize = 28, Text = "Last opened  ·  ", TextWrapping = TextWrapping.NoWrap, Foreground = grey };
+        _idleTitleName = new TextBlock { FontSize = 28, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = grey };
+        _idleTitleRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 22, 0, 0), Children = { _idleTitle, _idleTitleName } };
+        System.Windows.Automation.AutomationProperties.SetName(_idleTitleName, "Idle last opened title");
+        _idleBlock.Children.Add(_idleTime); _idleBlock.Children.Add(_idleDate); _idleBlock.Children.Add(_idleTitleRow);
         canvas.Children.Add(_idleBlock);
         _idleRoot.Children.Add(canvas);
         RootGrid.Children.Add(_idleRoot);
@@ -136,8 +142,8 @@ public partial class MainWindow
         // the size follows TV Mode's scale, so it reads the same on a 1080p and a 4K screen
         _idleBlock!.LayoutTransform = new ScaleTransform(TvScale.ScaleX, TvScale.ScaleY);
         var last = S.Settings.TvIdleShowTitle ? _vm.Entries.Where(e => e.Model.LastPlayedUtc is not null).OrderByDescending(e => e.Model.LastPlayedUtc).FirstOrDefault() : null;
-        _idleTitle!.Text = last is null ? "" : $"Last opened  ·  {last.Title}";
-        _idleTitle.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
+        _idleTitleName!.Text = last?.Title ?? "";
+        _idleTitleRow!.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
         UpdateIdleClock();
         _idleRoot!.Visibility = Visibility.Visible;
         GetCursorPos(out _idleCursor);
@@ -156,11 +162,20 @@ public partial class MainWindow
         if (_idleRoot is null || _idleBlock is null || _idle is null) return;
         void Place()
         {
+            // v1.81.1 the block is drawn through TV Mode's scale (a LayoutTransform: ActualWidth is the unscaled size), so it is placed
+            // by its drawn size; 1.38–1.81 placed it by the unscaled one and a long title ran past the right edge at 4K.
+            double sx = TvScale.ScaleX, sy = TvScale.ScaleY, areaW = _idleRoot.ActualWidth, areaH = _idleRoot.ActualHeight;
+            double margin = 96 * sx;
+            FitIdleTitle(Math.Min(areaW * 0.62, areaW - 2 * margin) / sx); // a long title first gets a share of the width (the clock keeps room to move)
             _idleBlock.UpdateLayout();
-            double margin = 96 * TvScale.ScaleX;
-            var (x, y) = IdleScreen.Place(_idle.Moves, _idleSeed, _idleRoot.ActualWidth, _idleRoot.ActualHeight, _idleBlock.ActualWidth, _idleBlock.ActualHeight, margin);
+            var (x, y) = IdleScreen.Place(_idle.Moves, _idleSeed, areaW, areaH, _idleBlock.ActualWidth * sx, _idleBlock.ActualHeight * sy, margin);
+            // then the title is measured against what remains from the block's actual position, less the same safe inset on the right
+            FitIdleTitle(Math.Min(areaW * 0.62, areaW - margin - x) / sx);
+            _idleBlock.UpdateLayout();
             Canvas.SetLeft(_idleBlock, x); Canvas.SetTop(_idleBlock, y);
-            Log.Info($"Idle screen: clock at {x:0},{y:0} (place {IdleScreen.Cell(_idle.Moves, _idleSeed) + 1} of 9, move {_idle.Moves})");
+            double right = x + _idleBlock.ActualWidth * sx;
+            Log.Info($"Idle screen: clock at {x:0},{y:0} (place {IdleScreen.Cell(_idle.Moves, _idleSeed) + 1} of 9, move {_idle.Moves}); block {_idleBlock.ActualWidth * sx:0}x{_idleBlock.ActualHeight * sy:0} right edge {right:0} of {areaW:0} (inset {areaW - right:0})" +
+                (_idleTitleRow is { Visibility: Visibility.Visible } ? $"; title '{_idleTitleName!.Text}' {(IdleTitleTrimmed ? "trimmed" : "whole")} in {_idleTitleName.MaxWidth * sx:0}" : ""));
         }
         if (!animate || !Animate) { Place(); _idleBlock.BeginAnimation(OpacityProperty, null); _idleBlock.Opacity = 1; return; }
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(600));
@@ -171,6 +186,26 @@ public partial class MainWindow
             _idleBlock.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(900)));
         };
         _idleBlock.BeginAnimation(OpacityProperty, fade);
+    }
+
+    /// <summary>The title's room: <paramref name="blockRoom"/> (unscaled units) less the row's margin and the "Last opened" prefix.</summary>
+    private void FitIdleTitle(double blockRoom)
+    {
+        if (_idleTitleRow is null || _idleTitle is null || _idleTitleName is null) return;
+        _idleTitle.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double room = blockRoom - _idleTitleRow.Margin.Left - _idleTitle.DesiredSize.Width - 2;
+        _idleTitleName.MaxWidth = Math.Max(120, room);
+    }
+
+    private bool IdleTitleTrimmed
+    {
+        get
+        {
+            if (_idleTitleName is null) return false;
+            var ft = new FormattedText(_idleTitleName.Text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                new Typeface(_idleTitleName.FontFamily, _idleTitleName.FontStyle, _idleTitleName.FontWeight, _idleTitleName.FontStretch), _idleTitleName.FontSize, Brushes.White, 1.0);
+            return ft.WidthIncludingTrailingWhitespace > _idleTitleName.MaxWidth;
+        }
     }
 
     private void HideIdle(string why)

@@ -131,6 +131,7 @@ public partial class MainWindow
         double l = TvAppearance.Luminance((t.R, t.G, t.B));
         double k = l > 0.02 ? Math.Min(0.6, Math.Sqrt(0.02 / l)) : 0.6;
         var tint = Color.FromArgb(0xFF, (byte)(t.R * k), (byte)(t.G * k), (byte)(t.B * k));
+        if (LightChosen) tint = LightC(Color.FromRgb(0x14, 0x18, 0x22)); // v1.80 Light: the pale page tone (an artwork tint would stay dark)
         var slate = Dusk(Color.FromArgb(0xFF, 0x0D, 0x12, 0x20));
         var deep = Dusk(Color.FromArgb(0xFF, 0x0A, 0x0E, 0x18));
         var g = new LinearGradientBrush(new GradientStopCollection { new(tint, 0), new(slate, 0.45), new(deep, 1) }, new Point(0.2, 0), new Point(0.8, 1));

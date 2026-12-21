@@ -65,7 +65,7 @@ public partial class MainWindow
     }
 
     /// <summary>Discover Details is shown in the redesign (not Want to read's saved-title Details, not a Series part's experimental layout).</summary>
-    private bool MtDdOn => MtLay && TvDdOpen && !_ddWant && !DdExpActive;
+    private bool MtDdOn => MtLay && TvDdOpen && !DdExpActive; // v1.75 Want to read and Series parts too (one shared layout)
     /// <summary>The suggestion arrows with "Suggestion n of N" replace the rail (Discover's own list of suggestions).</summary>
     private bool MtDdBar => MtDdOn && !_ddReadMore && _ddTrail.Count == 0 && !_ddStandalone && _ddList.Count > 1;
     /// <summary>Single title's bar and Discover's suggestion arrows share the same buttons and rules.</summary>
@@ -132,6 +132,7 @@ public partial class MainWindow
 
     private void MtApplyStart(bool on)
     {
+        if (_tv) V9SyncBg("Discover landing"); // v1.81.2 (also registers the landing's visibility hooks)
         if (on == _mtStartApplied) { if (on) MtSyncStart(); return; }
         _mtStartApplied = on;
         var panel = TvDiscoverStripEmpty;
@@ -317,6 +318,7 @@ public partial class MainWindow
             Log.Info($"muted TEST: Discover results {(on ? "framed screenshot on the right, modes on top" : "full-screen preview")}");
         }
         if (on) MtSyncModes();
+        V8SyncDiscover(); // v1.78
     }
 
     private StackPanel BuildMtModes()
@@ -385,6 +387,7 @@ public partial class MainWindow
     /// <summary>The room for the framed screenshot (hero units): right of the text, below the top controls, above the pager / rail.</summary>
     private Rect MtHeroRoom()
     {
+        if (V8HeroRoom() is { } v8room) return v8room; // v1.78 right of the left column, under the modes, above the arrows
         double W = TvDiscoverHero.ActualWidth;
         double k = TvScale.ScaleX > 0 ? TvScale.ScaleX : 1;
         Rect Of(FrameworkElement e) => e.IsVisible || e.Visibility == Visibility.Hidden
@@ -408,7 +411,7 @@ public partial class MainWindow
         double w = Math.Min(room.Width, room.Height * ar), h = w / ar;
         double cap = HeroLayout.MaxEnlargement * bmp.PixelWidth / dpi; // a small picture stays sharp
         if (w > cap) { w = cap; h = w / ar; }
-        double x = room.Right - w, y = room.Top + (room.Height - h) / 2;
+        double x = room.Right - w, y = V8DiscoverOn ? room.Top : room.Top + (room.Height - h) / 2; // v1.78 top-aligned with the title
         var img = TvDiscoverHeroImg;
         img.Stretch = Stretch.Fill; img.Width = w; img.Height = h;
         img.HorizontalAlignment = HorizontalAlignment.Left; img.VerticalAlignment = VerticalAlignment.Top;
@@ -428,6 +431,7 @@ public partial class MainWindow
         _mtHeroFrame.Visibility = Visibility.Visible;
         _mtHeroFrame.Width = w + 8; _mtHeroFrame.Height = h + 8; _mtHeroFrame.Margin = new Thickness(x - 4, y - 4, 0, 0);
         MtPlaceGlow(bmp, x, y, w, h);
+        V8PlaceShotControls(x, y, w, h); // v1.78 the counter on the picture, the dots and arrows under it
         return $"framed (whole, Muted layout): {w * dpi:0}x{h * dpi:0} at {x * dpi:0},{y * dpi:0} in room {room.Left * dpi:0},{room.Top * dpi:0} {room.Width * dpi:0}x{room.Height * dpi:0} (whole picture, enlarged {w * dpi / bmp.PixelWidth:0.00}x)";
     }
 
@@ -594,7 +598,8 @@ public partial class MainWindow
             // the backdrop: a quiet plum page, never the busy screenshot at full sharpness behind everything
             TvDdSingleArt.Background = on ? MtPageBrush() : null;
             foreach (UIElement c in TvDdSingleArt.Children) c.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-            TvDdDivider.Visibility = on ? Visibility.Collapsed : TvDdDivider.Visibility;
+            // v1.77 the divider's room stays (Hidden: not drawn, but the gutter between the text column and the gallery is real)
+            TvDdDivider.Visibility = on ? Visibility.Hidden : TvDdDivider.Visibility;
             if (on) TvDdPreviewFrame.SetResourceReference(Border.BackgroundProperty, "MtSurfaceBrush"); else TvDdPreviewFrame.Background = new SolidColorBrush(Color.FromRgb(0x15, 0x11, 0x0F));
             TvDdCrumbBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -610,7 +615,7 @@ public partial class MainWindow
         vn = _mtDdVn;
         var dv = r.Result.Vn;
         var saved = Wishlist.Get(dv.Id);
-        string? dev = dv.Developers.Select(d => d.Name).FirstOrDefault() ?? saved?.Developers.FirstOrDefault();
+        string? dev = dv.Developers.Select(d => d.Name).FirstOrDefault() ?? saved?.Developers.FirstOrDefault() ?? vn?.Developers.FirstOrDefault(); // v1.75 Library/Want: VNDB's developers too
         string? released = vn?.Released ?? dv.Released ?? saved?.Released;
         string? year = released is { Length: >= 4 } rs && int.TryParse(rs[..4], out _) ? rs[..4] : null;
         var kick = string.Join("  ·  ", new[] { dev, year }.Where(x => !string.IsNullOrWhiteSpace(x)));
@@ -619,54 +624,7 @@ public partial class MainWindow
         string? alt = vn?.AltTitle ?? dv.AltTitle ?? saved?.AltTitle;
         _mtDdAlt!.Text = AltLine(alt, r.Title); // v1.73 Show original titles (Discover and Series parts)
         _mtDdAlt.Visibility = _mtDdAlt.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // facts: only what is known (no placeholders)
-        var facts = new List<(string Label, string Value)>();
-        double? rating = dv.Rating ?? saved?.Rating;
-        if (rating is double rt && rt > 0) facts.Add(("VNDB rating", $"★ {rt / 10:0.0}"));
-        int? minutes = vn?.LengthMinutes ?? dv.LengthMinutes ?? saved?.LengthMinutes;
-        int? cat = vn?.LengthCategory ?? dv.LengthCategory ?? saved?.LengthCategory;
-        if (minutes is int m && m > 0) facts.Add(("Length", m >= 120 ? $"about {Math.Round(m / 60.0):0} h" : $"about {m} min"));
-        else if (cat is int c && c > 0) facts.Add(("Length", VndbDiscovery.LengthName(c)));
-        var langs = (vn?.Languages is { Count: > 0 } vl ? vl : dv.Languages.Count > 0 ? dv.Languages : (IReadOnlyList<string>?)saved?.Languages ?? []).ToList();
-        if (langs.Count > 0) facts.Add(("Language", string.Join(" · ", langs.Take(3).Select(l => l.ToUpperInvariant())) + (langs.Count > 3 ? $"  +{langs.Count - 3}" : "")));
-        _mtDdFacts!.Children.Clear(); _mtDdFacts.ColumnDefinitions.Clear();
-        for (int i = 0; i < facts.Count; i++)
-        {
-            _mtDdFacts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var lbl = MtText(facts[i].Label, 20, "T_FFEADFD9"); lbl.Opacity = 0.85;
-            var val = MtText(facts[i].Value, 27, "T_FFF8F1EC", FontWeights.SemiBold); val.TextWrapping = TextWrapping.NoWrap; val.TextTrimming = TextTrimming.CharacterEllipsis; val.Margin = new Thickness(0, 4, 12, 0);
-            var col = new StackPanel { Children = { lbl, val } };
-            Grid.SetColumn(col, i);
-            _mtDdFacts.Children.Add(col);
-        }
-        _mtDdFacts.Visibility = facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // tags: three spoiler-free content tags as chips, "+N tags" for the rest (the full list, and spoiler / adult tags on request)
-        _mtDdTags!.Children.Clear();
-        var all = vn?.Tags.Where(t => !t.Lie).OrderByDescending(t => t.Rating).ToList() ?? [];
-        var safe = all.Where(t => t.Spoiler == 0 && t.Category != "ero").ToList();
-        var chips = (_mtShowSpoilerTags ? all : safe).Where(t => t.Category == "cont" || _mtShowSpoilerTags).Take(3).ToList();
-        if (chips.Count == 0) chips = safe.Take(3).ToList();
-        foreach (var t in chips)
-        {
-            var chip = new Border { CornerRadius = new CornerRadius(22), Padding = new Thickness(20, 6, 20, 8), Margin = new Thickness(0, 0, 12, 12), Child = MtText(t.Name, 21, "T_FFF8F1EC") };
-            chip.SetResourceReference(Border.BackgroundProperty, "MtSurfaceBrush");
-            chip.SetResourceReference(Border.BorderBrushProperty, "MtBorderBrush");
-            chip.BorderThickness = new Thickness(1);
-            ((TextBlock)chip.Child).TextWrapping = TextWrapping.NoWrap;
-            _mtDdTags.Children.Add(chip);
-        }
-        int more = (_mtShowSpoilerTags ? all.Count : safe.Count) - chips.Count;
-        int hidden = all.Count - safe.Count;
-        if (more > 0 || hidden > 0)
-        {
-            var b = new Button { Style = (Style)FindResource("TvButton"), Tag = "ddtagsmore", Height = 46, FontSize = 20, Padding = new Thickness(20, 0, 20, 0), Margin = new Thickness(0, 0, 12, 12),
-                Content = new TextBlock { Text = more > 0 ? $"+ {more} tags" : "All tags", TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center } };
-            AutomationProperties.SetName(b, $"All tags: {all.Count}{(hidden > 0 && !_mtShowSpoilerTags ? $", {hidden} spoiler or adult hidden" : "")}");
-            b.Click += (_, _) => MtOpenTagSheet(b);
-            _mtDdTags.Children.Add(b);
-        }
-        _mtDdTags.Visibility = _mtDdTags.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Log.Info($"muted TEST Details: {dv.Id} meta: '{kick}' alt '{_mtDdAlt.Text}'; facts {string.Join(" | ", facts.Select(f => $"{f.Label} {f.Value}"))}; tags {string.Join(", ", chips.Select(t => t.Name))} (+{Math.Max(0, more)}, {hidden} spoiler/adult {(_mtShowSpoilerTags ? "shown" : "hidden")})");
+        V5FillDdMeta(r, vn); // v1.75 the shared facts / tags (every route)
     }
 
     /// <summary>The full tag list with the spoiler / adult toggle first (B returns to "+N tags").</summary>

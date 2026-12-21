@@ -57,8 +57,10 @@ public partial class MainWindow
         if (_gsArtFocus?.Key == c.Id) return;
         _gsArtFocus = (c.Id, GsFocusArt(c.Id, c.Cover));
         _gsArtSettle ??= new DispatcherTimer(TimeSpan.FromMilliseconds(140), DispatcherPriority.Background, (_, _) => { _gsArtSettle!.Stop(); if (GsPageShown) UpdateTvArt(); }, Dispatcher);
-        _gsArtSettle.Stop(); _gsArtSettle.Start();
+        _gsArtSettle.Stop();
         ++_tvArtVersion; // a load still running for the previous poster is dropped
+        if (TvPageCutActive && GsPageShown) { Dispatcher.BeginInvoke(() => { if (GsPageShown && _gsArtFocus?.Key == c.Id) UpdateTvArt(); }, DispatcherPriority.Loaded); return; } // v1.74.1 a page switch: no settle wait
+        _gsArtSettle.Start();
     }
 
     /// <summary>The TV background for the focused Game Shelf poster (see <see cref="UpdateTvArt"/>).</summary>
@@ -66,6 +68,7 @@ public partial class MainWindow
     {
         if (!GsPageShown || _gsArtFocus is not { } gf) return false;
         double w = Math.Max(1920, TvRoot.ActualWidth * VisualTreeHelperDpi());
+        CutStaleTvArt($"gs:{gf.Key}", gf.Key); // v1.74.1 a page or shelf switch: never the previous page's picture under this page
         Task.Run(() =>
         {
             var art = gf.Resolve();
@@ -94,9 +97,12 @@ public partial class MainWindow
             var back = _tvArtFrontA ? TvArtB : TvArtA;
             var gfr = bmp is not null ? wfr : null; // v1.69 the wallpaper's saved framing (same as the Library scene)
             back.ForceFit = gfr?.Fit is ArtFit.Fit or ArtFit.Extend ? null : ArtFit.Fill; back.BlendExposedEdges = false; back.SoftEdges = gfr is not null;
+            FinishTvArtTransition(); // v1.74.1 the shared transition (1.50–1.74 faded both layers here on their own 300 ms clocks, so a
+                                     // running title crossfade's completion could re-show the layer this one was fading out)
             back.Source = bmp; back.Framing = gfr;
             MtSceneFit(back, null, null, false); // v1.69 full screen (the Library scene's narrow-art placement is not for Game Shelf pages)
-            TvFade(back, bmp is null ? 0 : 1); TvFade(front, 0);
+            RunTvArtTransition(back, front, bmp is not null, null, gf.Key);
+            _tvArtShownFor = null; NoteTvArtShown($"gs:{gf.Key}");
             _tvArtFrontA = !_tvArtFrontA;
             Log.Info($"TV Mode: Game Shelf background follows '{gf.Key}' → {what}");
         }, TaskScheduler.FromCurrentSynchronizationContext());
@@ -122,7 +128,7 @@ public partial class MainWindow
 
     private void TvFade(UIElement e, double to)
     {
-        if (!Animate || DebugNoFx("art")) { e.BeginAnimation(OpacityProperty, null); e.Opacity = to; return; }
+        if (!Animate || DebugNoFx("art") || TvPageCutActive) { e.BeginAnimation(OpacityProperty, null); e.Opacity = to; return; } // v1.74.1 a page switch: at once
         e.BeginAnimation(OpacityProperty, new DoubleAnimation(to, Ms(300)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut } });
     }
 

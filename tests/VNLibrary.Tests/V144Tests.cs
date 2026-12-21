@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using VNLibrary.Core;
 using VNLibrary.Core.Models;
 using VNLibrary.Core.Storage;
@@ -111,6 +111,12 @@ public class V144FavoriteTests
     }
 }
 
+/// <summary>v1.80 runs alone: one test switches the process-wide PreviewSidecar.WriteBehind on, which deferred other classes' sidecar saves
+/// when they ran in parallel (V119 Collections_persist_and_survive_library_saves then read back no active collection, intermittently).</summary>
+[CollectionDefinition("Sidecar write-behind", DisableParallelization = true)]
+public class SidecarWriteBehindCollection { }
+
+[Collection("Sidecar write-behind")]
 public class V144WantStoreTests
 {
     private static WantToReadItem W(string id, string title, string? desc = null) => new() { VnId = id, Title = title, Description = desc, Languages = ["en"] };

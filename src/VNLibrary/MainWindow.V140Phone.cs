@@ -123,7 +123,7 @@ public partial class MainWindow
 
     private static string ShortLink(string url) => url.Replace("https://", "").Replace("store.steampowered.com/app/", "Steam app ").TrimEnd('/');
 
-    private void OpenPhoneSheet(string? focusKey)
+    private void OpenPhoneSheet(string? focusKey, FrameworkElement? anchor = null)
     {
         var st = PhoneInbox.State;
         var rows = new List<SheetRow>();
@@ -162,7 +162,7 @@ public partial class MainWindow
             ? $"Links you send to your bot. {(st.LastError is { } err ? $"Last sync failed: {err}" : attention.Count == 0 && done.Count == 0 ? "Nothing has arrived yet." : "")}"
             : "Not connected. TV Settings › Add from phone.";
         if (TvSheetOpen) CloseTvSheet("phone sheet rebuilt", null);
-        OpenTvSheet("Added from phone", sub.Trim(), rows, TvWantPhone, "phone inbox", focusKey: focusKey, width: TvMenuWidth + 120);
+        OpenTvSheet("Added from phone", sub.Trim(), rows, anchor is { IsVisible: true } ? anchor : TvWantPhone, "phone inbox", focusKey: focusKey, width: TvMenuWidth + 120);
         Log.Info($"TV Want to read: Added from phone opened ({attention.Count} need attention, {done.Count} recent)");
     }
 

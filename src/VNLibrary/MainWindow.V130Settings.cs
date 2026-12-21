@@ -284,9 +284,10 @@ public partial class MainWindow
                 // v1.38.1 one Theme choice (Default / OLED Black) with Cinematic Lighting beside it, first in Appearance (moved from
                 // TV Mode; the saved values tvOledBlack / tvCinematicLighting are unchanged, so the active theme and lighting carry over)
                 // v1.61 a third choice, Muted (tvTheme). v1.63 Muted is the default and the old Default entry is gone: Muted (default) · OLED Black (tvOledBlack kept)
-                new SetRow { Key = "oled", Label = "Theme", Kind = SetKind.Choice, Options = () => [.. TvThemeNames],
-                    Index = () => TvThemeIndex,
-                    Choose = i => ChooseTvTheme(i, "TV Settings"),
+                // v1.81 only the presets that work with the current Mode (Light: Muted), the one in effect selected (same as Menu › Theme)
+                new SetRow { Key = "oled", Label = "Theme", Kind = SetKind.Choice, Options = () => [.. V81ValidThemes.Select(i => TvThemeNames[i])],
+                    Index = () => Math.Max(0, Array.IndexOf(V81ValidThemes, V81ThemeShown)),
+                    Choose = i => { var valid = V81ValidThemes; if (valid.Length > 1 && i >= 0 && i < valid.Length) ChooseTvTheme(valid[i], "TV Settings"); },
                     Help = () => "TV Mode. Muted (default): calm dusk-blue surfaces, underlined tabs and soft local shading behind text; wallpapers keep their own colours. " +
                                  "OLED Black: a true black screen, no wallpaper or gradient, white titles and focus, grey details; posters and screenshots keep their colours. " +
                                  "muted TEST: a dark plum palette with dusty rose, the redesigned Library home, Details and Discover; pictures keep their colours." },

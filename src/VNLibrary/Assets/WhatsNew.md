@@ -1,10 +1,11 @@
 ## New
-- **Show original titles** (Settings › Appearance). Turn off the small original-language line above a title (for example 終ノ空 remake above Tsui no Sora Remake) on Library, Details, Discover, Want to read and Series. The main title always shows, and Search still finds titles by their original names.
-- **My Collections (TV Mode), refreshed.** Automatic collections such as On this PC, Favorites and Reading have their own icons. A collection with one title shows its cover, larger ones a mosaic without repeats, and an empty one a plain tile. Names and counts sit under the tiles. A row of the selected collection's covers sits underneath: press Down to reach it and Up to return to the collection; A, Y and X work on those covers as anywhere else.
+- **Continue (TV Mode, Wallpaper view).** The game you are reading now fills the screen: its title, last session and Continue / Details sit at the lower left. Other games in progress are compact rows at the lower right, and Play Next keeps its own section in its saved order. A Continue, Y Details, X Game menu.
+- **Menu: Theme and Mode.** Theme switches the appearance preset (the same choice as Settings › Appearance). Mode switches between Dark and Light. Both apply at once and are remembered.
+- **Details background.** Each title's Details page uses its first screenshot, strongly blurred, as a quiet background. It stays put while you browse pictures.
 
 ## Changed
-- **Library home:** Play (or Resume) comes first and Details second, and the buttons now line up with the bottom of the poster row. The Status, Played and Last session labels are quieter.
-- **Carousel covers** next to the selected one keep their full colour under a light shade instead of turning see-through over the wallpaper.
+- **Details:** the platform is one plain line under the title, for example "Steam · Last played today". The coloured label is gone.
+- **Details gallery:** the active tab is bold and underlined and the others are quieter. "LT 1 / 10 RT" sits at the right, and LT or RT dims at either end.
 
 ## Fixed
-- **Continue in the Wallpaper view showed only Play Next.** It now shows your recently played titles first, newest first (whatever their reading status), followed by the rest of Play Next. A game appears as soon as its session is recorded. Launching a game never changes its reading status.
+- **Details:** after Back, the "LB · Title 7 of 7 · RB" hint no longer stays on screen over the Library for a moment.
