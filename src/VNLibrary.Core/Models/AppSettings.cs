@@ -94,6 +94,12 @@ public sealed class AppSettings
     /// <remarks>v1.63 Muted is the default: "" (fresh profiles, the old Default) shows Muted too, see <see cref="TvAppearance.EffectiveTheme"/>.</remarks>
     public string TvTheme { get; set; } = TvAppearance.ThemeMuted;
     /// <summary>
+    /// v1.80 Menu › Theme: "Dark" (every existing look: Muted, OLED Black, muted TEST) or "Light" (the day look: pale surfaces, navy text,
+    /// light shading over wallpapers; the Muted layouts). Applies to TV Mode and to the desktop windows that use the app theme.
+    /// "" (a profile from before 1.80) = Dark. Preview sidecar only.
+    /// </summary>
+    public string ColorMode { get; set; } = TvAppearance.ModeDark;
+    /// <summary>
     /// v1.61.2 TV Mode › Controller hints ("Show control guide"): the bottom A / X / B hint bar and the ≡ glyph beside the power button.
     /// Off by default (the bindings work the same either way); modes that need instructions (framing) keep their own. Preview sidecar only.
     /// </summary>
@@ -208,6 +214,8 @@ public sealed class AppSettings
     public string? TvLibrarySort { get; set; }
     /// <summary>v1.36 TV Want to read sort (<see cref="TvSort.WantModes"/>); null = Recently saved (preview sidecar only).</summary>
     public string? TvWantSort { get; set; }
+    /// <summary>v1.75 Search VNDB's recent searches, newest first (at most 8; preview sidecar only).</summary>
+    public List<string> TvVnRecentSearches { get; set; } = new();
     /// <summary>v1.29 My Collections: the user's collections sorted by Name or Created (newest first); pinned ones stay first.</summary>
     public string CollectionSort { get; set; } = CollectionOrder.ByName;
     /// <summary>v1.29 pinned collections (manual and smart ones of the user's), shown right after All games and Favorites.</summary>

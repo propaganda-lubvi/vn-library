@@ -272,6 +272,9 @@ public static class Art
     private static readonly Dictionary<string, Core.Models.GameUiReport> UiCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>v1.21: does this picture show game UI along its bottom (text box, SAVE / LOAD bar)? Cached per file; null if unreadable.</summary>
+    /// <summary>v1.74.1 the game-UI check for this file is already known (no decode needed).</summary>
+    public static bool GameUiKnown(string? path) { if (string.IsNullOrWhiteSpace(path)) return true; lock (UiCache) return UiCache.ContainsKey(path); }
+
     public static Core.Models.GameUiReport? GameUi(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;

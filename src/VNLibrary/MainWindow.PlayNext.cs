@@ -73,6 +73,7 @@ public partial class MainWindow
             vm.Update(rows[i], _vm.Entries.FirstOrDefault(e => e.Id == id), rows.Count);
         }
         if (_tv) LayoutTvQueue(); // v1.27 one large poster or a row
+        if (_tv) UpdateTvEmptyStates(); // v1.77 the rows have their games now: Continue's strip is rebuilt with titles (Insert fired before Update)
         if (had is { } keep)
             Dispatcher.BeginInvoke(() =>
             {

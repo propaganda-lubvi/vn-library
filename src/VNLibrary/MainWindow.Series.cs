@@ -468,6 +468,7 @@ public partial class MainWindow
         b.Height = 72; b.Padding = new Thickness(26, 0, 26, 0); b.Margin = new Thickness(0, 0, 22, 14);
         foreach (var t in ((StackPanel)b.Content).Children.OfType<TextBlock>()) t.FontSize = t.FontSize >= 21 ? 27 : 24;
         TvDetailsActions.Children.Add(b);
+        V5LibActions(); // v1.75
     }
 
     /// <summary>One small request for the work's relations, so its Details can offer the shelf; silent when VNDB can't be reached.</summary>
@@ -500,6 +501,7 @@ public partial class MainWindow
             TvDdLinks.Children.Insert(0, SeriesButton(id, title, "Details"));
             PerfMarks.Mark("series:button");
             if (!_ddReadMore) TvDdLinks.Visibility = Visibility.Visible;
+            V5SyncDdSeries(); // v1.75
             QueueTvHints();
         }
         if (SeriesKnown().TryGetValue(id, out var n) && n.Loaded) { PerfMarks.Mark("series:known"); Add(); return; }

@@ -414,7 +414,7 @@ public partial class MainWindow
             UpdateTvEmptyStates();
             SyncTvDiscoverStrip(arrive: false);
             UpdateTvDiscoverStatus();
-            if (fromTab != TvTab.Discover && Animate) PageEntrance(TvPages, dir: Math.Sign(TvTabIndex(TvTab.Discover) - TvTabIndex(fromTab)));
+            if (fromTab != TvTab.Discover) MarkTvPageCut($"{TvTabName(fromTab)} → Discover"); // v1.74.1 an immediate switch (was a page-layer fade)
             Dispatcher.BeginInvoke(() => { FocusTvDiscover(); QueueTvHints(); }, DispatcherPriority.Loaded);
             return;
         }

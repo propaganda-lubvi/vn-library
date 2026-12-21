@@ -42,7 +42,7 @@ public partial class MainWindow
             var near = bar.OrderBy(x => Math.Abs(x.TransformToAncestor(this).Transform(new Point(x.ActualWidth / 2, 0)).X - cx)).First();
             Log.Info($"TV Want to read: Up from the first row → toolbar {System.Windows.Automation.AutomationProperties.GetName(near)}");
             PadNavigator.SetFocus(near); OnTvFocus(near);
-            TvWantScroll.ScrollToVerticalOffset(0);
+            V8WantScrollTo(0, animate: true); // v1.78
             return true;
         }
         if (to == GridNav.AboveFirst)
@@ -50,13 +50,14 @@ public partial class MainWindow
             var tab = TvTabButton(CurrentTvTab);
             Log.Info($"TV Want to read: Up from the first row → {TvTabName(CurrentTvTab)} tab");
             PadNavigator.SetFocus(tab); OnTvFocus(tab);
-            TvWantScroll.ScrollToVerticalOffset(0);
+            V8WantScrollTo(0, animate: true); // v1.78
             return true;
         }
         if (to == GridNav.BelowLast) { TvReveal(f); return true; } // the last row: stay (the side panel is reached with Right)
         var (row, rows) = GridNav.RowInfo(rects, me);
         Log.Info($"TV Want to read: {cmd} row {row} → row {GridNav.RowInfo(rects, to).Row} of {rows}");
         var target = cells[to].Cover;
+        if (V8WantOn) V7WantReveal(target); // v1.78 the glide starts with the focus move (TvReveal runs after layout)
         PadNavigator.SetFocus(target); OnTvFocus(target); TvReveal(target);
         return true;
     }
@@ -71,7 +72,7 @@ public partial class MainWindow
     /// <summary>LB / RB glyphs beside My screenshots / VNDB: Gallery View, controller prompts, and only when both have pictures.</summary>
     private void UpdateTvShotTabGlyphs()
     {
-        bool on = _tv && _tvPadPrompts && _tvGallery && TvBothShotSources;
+        bool on = _tv && _tvPadPrompts && _tvGallery && TvBothShotSources && !V5LibOn; // v1.75 LB / RB browse titles in the shared layout
         TvShotTabMineLb.Content = on ? PadGlyph("LB", 0.8) : null;
         TvShotTabVndbRb.Content = on ? PadGlyph("RB", 0.8) : null;
         TvShotTabMineLb.Visibility = TvShotTabMineLb.Content is null ? Visibility.Collapsed : Visibility.Visible;
@@ -132,7 +133,8 @@ public partial class MainWindow
         // framing. Before, this dropped to a flat neutral field that also stayed after the profile round trip.
         if (r is null) { if (!RestoreLastTitleArt("Discover, no suggestion selected")) ShowShelfFallbackArt(v, "Discover, no suggestion selected"); return true; } // v1.58 never a blank field
         // Drop the previous picture now (a short fade), so nothing from another title lingers.
-        foreach (var layer in new[] { TvArtA, TvArtB }) FadeArt(layer, 0, 160);
+        foreach (var layer in new[] { TvArtA, TvArtB }) FadeArt(layer, 0, TvPageCutActive ? 0 : 160); // v1.74.1 a page switch: at once
+        _tvArtShownKey = null;
         SetDiscoverGradient(null);
         string id = r.Result.Vn.Id, title = r.Title;
         var shots = S.Screenshots;

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -156,7 +156,11 @@ public partial class MainWindow
             if (ver != _ddMediaVer || !TvDdOpen || !ReferenceEquals(_ddMediaBtn, b)) return; // another title by now
             var (s, failed) = MediaFor(subj);
             var label = SteamMediaLabel(s, failed);
-            b.Content = label ?? ""; b.Visibility = label is null ? Visibility.Collapsed : Visibility.Visible;
+            // v1.80 a label that arrives after the row's fit: the row is fitted again (one line); one the fit moved into More stays there
+            bool inMore = _v6DdHidden.Contains(b);
+            bool was = b.Visibility == Visibility.Visible;
+            b.Content = label ?? ""; b.Visibility = label is null || inMore ? Visibility.Collapsed : Visibility.Visible;
+            if (label is not null && !inMore && !was) V6QueueDdFit();
             AutomationProperties.SetName(b, $"{label ?? "Trailer and news"}{(eds.Count > 1 ? $" ({ed.Label})" : "")} · Steam AppID {app}");
             if (label is not null) Log.Info($"Steam media: Want/Discover Details entry point '{label}' for {id} '{r.Title}' (AppID {app})");
             AutomationProperties.SetHelpText(b, failed && s is null ? "Steam couldn't be reached" : $"Steam AppID {app}");

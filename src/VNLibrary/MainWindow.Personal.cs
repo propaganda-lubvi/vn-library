@@ -275,7 +275,7 @@ public partial class MainWindow
         }
         menu.Items.Add(new MenuItem { Style = (Style)FindResource("VnMenuTitle"), Header = "Source", Tag = "Neither ticked: both" });
         menu.Items.Add(Toggle("Steam", f => f.Source == SourceFilter.Steam, f => f with { Source = f.Source == SourceFilter.Steam ? SourceFilter.Any : SourceFilter.Steam }, "Filter: Steam"));
-        menu.Items.Add(Toggle("On this PC", f => f.Source == SourceFilter.Local, f => f with { Source = f.Source == SourceFilter.Local ? SourceFilter.Any : SourceFilter.Local }, "Filter: On this PC"));
+        menu.Items.Add(Toggle("Local games (non-Steam)", f => f.Source == SourceFilter.Local, f => f with { Source = f.Source == SourceFilter.Local ? SourceFilter.Any : SourceFilter.Local }, "Filter: Local games (non-Steam)"));
         menu.Items.Add(new MenuItem { Style = (Style)FindResource("VnMenuTitle"), Header = "Played", Tag = "Neither ticked: both" });
         menu.Items.Add(Toggle("Played", f => f.Played == PlayedFilter.Played, f => f with { Played = f.Played == PlayedFilter.Played ? PlayedFilter.Any : PlayedFilter.Played }, "Filter: Played"));
         menu.Items.Add(Toggle("Never played", f => f.Played == PlayedFilter.NeverPlayed, f => f with { Played = f.Played == PlayedFilter.NeverPlayed ? PlayedFilter.Any : PlayedFilter.NeverPlayed }, "Filter: Never played"));
@@ -479,7 +479,7 @@ public partial class MainWindow
         }
         rows.Add(new SheetRow(null, false, "New tag…", false, "New tag", () => NewTag(null, () => OpenTvRuleEditor(smartId, anchor, back, "newtag", draft))) { Glyph = "", Key = "newtag" });
         rows.Add(new SheetRow(null, false, "Source", false, "", () => { }) { Heading = true });
-        foreach (var (src, label) in new[] { (SourceFilter.Any, "Any source"), (SourceFilter.Steam, "Steam"), (SourceFilter.Local, "On this PC") })
+        foreach (var (src, label) in new[] { (SourceFilter.Any, "Any source"), (SourceFilter.Steam, "Steam"), (SourceFilter.Local, "Local games (non-Steam)") })
             rows.Add(new SheetRow(null, false, label, rule.Source == src, $"Source: {label}", () => Set(rule with { Source = src }, "src" + src))
                 { Glyph = rule.Source == src ? null : "", SavedText = "On", Stay = true, Key = "src" + src });
         rows.Add(new SheetRow(null, false, "Played", false, "", () => { }) { Heading = true });

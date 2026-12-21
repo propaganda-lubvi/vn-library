@@ -275,37 +275,67 @@ public partial class MainWindow
         PerfMarks.Mark("show:actions");
         PlaceDdRail();
         PerfMarks.Mark("show:placerail");
-        if (DdSteamApp is int sapp) { ShowDdSteam(r, sapp, version); QueueTvHints(); return; } // v1.64 a Steam game previewed (no VNDB id)
-        if (_ddWant && Wishlist.Get(id) is { DetailsUtc: not null } saved) { ShowDdSaved(r, saved, version); QueueTvHints(); return; } // v1.31 offline first
+        if (DdSteamApp is int sapp) { V7ClearPendingSynopsis(); ShowDdSteam(r, sapp, version); QueueTvHints(); return; } // v1.64 a Steam game previewed (no VNDB id)
+        if (_ddWant && Wishlist.Get(id) is { DetailsUtc: not null } saved) { V7ClearPendingSynopsis(); ShowDdSaved(r, saved, version); QueueTvHints(); return; } // v1.31 offline first
         if (!_ddVn.TryGetValue(id, out var task) || task.IsFaulted) _ddVn[id] = task = FetchDdVn(id);
-        task.ContinueWith(t =>
+        V7QueuePendingSynopsis(version); // v1.77: while the work loads the synopsis holds the column's room (the action row stays in place)
+        if (task.IsCompleted)
         {
-            if (version != _ddVersion || !TvDdOpen) return; // another title is shown now: drop this answer
-            var vn = t.IsCompletedSuccessfully ? t.Result : null;
-            if (vn is null)
-            {
-                bool failed = t.IsFaulted;
-                TvDdSynopsis.Text = failed ? "VNDB can't be reached right now. The title, its cover and the actions still work." : "No synopsis on VNDB.";
-                ShowDdShots(id, [], version, vndbNote: failed ? "Couldn't load screenshots: VNDB can't be reached. Retry is with the actions." : "VNDB has no entry details for this title.");
-                if (failed) _ddVn.Remove(id); // the next visit (or Retry) asks again
-                _ddFailed = failed;
-                BuildDdActions(r, null);
-                Log.Info($"TV Discover details: {id} {(failed ? "failed to load" : "has no details")}");
-                return;
-            }
-            _ddFailed = false;
-            var tags = vn.Tags.Where(x => x.Spoiler == 0 && x.Category == "cont").OrderByDescending(x => x.Rating).Take(3).Select(x => x.Name).ToList();
-            TvDdTags.Text = tags.Count > 0 ? string.Join("  ·  ", tags) : r.Reason;
-            string syn = Core.Vndb.VndbText.Clean(vn.Description);
-            _ddSynFull = syn.Length > 0 ? syn : "No synopsis on VNDB."; // only what VNDB gives: a short description stays short
-            TvDdSynopsis.Text = _ddSynFull;
-            BuildDdActions(r, syn);
-            // The preview is measured once the title, tags and actions have their real size at this width and UI size.
-            ShowDdLinks(vn); // v1.32 verified Previous work / Sequel only
-            MtFillDdMeta(r, vn); // v1.69
-            Dispatcher.BeginInvoke(() => { if (version != _ddVersion) return; FitDdSynopsis(); BuildDdActions(r, syn); }, DispatcherPriority.Loaded);
+            // v1.77 a work already in memory (B from a linked work / revisiting): the loaded state in the same dispatcher turn, no loading frame
+            V7ApplyDdWork(r, id, version, task);
+            QueueTvHints();
+            return;
+        }
+        task.ContinueWith(t => V7ApplyDdWork(r, id, version, t), TaskScheduler.FromCurrentSynchronizationContext());
+        QueueTvHints();
+    }
+
+    /// <summary>The work's answer for ShowDd (v1.77): applied in one pass so nothing flashes in between, and dropped when the title
+    /// was left meanwhile.</summary>
+    private void V7ApplyDdWork(Views.DiscoverRow r, string id, int version, Task<VndbVn?> task)
+    {
+        if (version != _ddVersion || !TvDdOpen || !ReferenceEquals(DdRow, r)) return; // another title is shown now: drop this answer
+        V7ClearPendingSynopsis();
+        var vn = task.IsCompletedSuccessfully ? task.Result : null;
+        if (vn is null)
+        {
+            bool failed = task.IsFaulted;
+            TvDdSynopsis.Text = failed ? "VNDB can't be reached right now. The title, its cover and the actions still work." : "No synopsis on VNDB.";
+            ShowDdShots(id, [], version, vndbNote: failed ? "Couldn't load screenshots: VNDB can't be reached. Retry is with the actions." : "VNDB has no entry details for this title.");
+            if (failed) _ddVn.Remove(id); // the next visit (or Retry) asks again
+            _ddFailed = failed;
+            BuildDdActions(r, null);
+            Log.Info($"TV Discover details: {id} {(failed ? "failed to load" : "has no details")}");
+            return;
+        }
+        _ddFailed = false;
+        var tags = vn.Tags.Where(x => x.Spoiler == 0 && x.Category == "cont").OrderByDescending(x => x.Rating).Take(3).Select(x => x.Name).ToList();
+        TvDdTags.Text = tags.Count > 0 ? string.Join("  ·  ", tags) : r.Reason;
+        string syn = Core.Vndb.VndbText.Clean(vn.Description);
+        _ddSynFull = syn.Length > 0 ? syn : "No synopsis on VNDB."; // only what VNDB gives: a short description stays short
+        TvDdSynopsis.Text = _ddSynFull;
+        // v1.77 the final page in one pass: links, meta, action row (fitted before the frame), then the preview at the row that is really there
+        ShowDdLinks(vn); // v1.32 verified Previous work / Sequel only
+        MtFillDdMeta(r, vn); // v1.69
+        BuildDdActions(r, _ddSynFull);
+        if (TvDdInfo.ActualWidth > 1)
+        {
+            TvDdInfo.UpdateLayout();
+            FitDdSynopsis(); // the preview is measured once the title, tags and actions have their real size at this width and UI size
+            V6QueueDdFit();  // the read link / preview height changed: the row is fitted again in this turn
+            TvDdInfo.UpdateLayout();
+            V6QueueDdFit();
             ShowDdShots(vn.Id, vn.Screenshots, version);
-        }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+        else
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (version != _ddVersion || !TvDdOpen || !ReferenceEquals(DdRow, r)) return;
+                FitDdSynopsis(); BuildDdActions(r, _ddSynFull); TvDdInfo.UpdateLayout(); V6QueueDdFit();
+            }, DispatcherPriority.Loaded);
+            ShowDdShots(vn.Id, vn.Screenshots, version);
+        }
         QueueTvHints();
     }
 
@@ -333,6 +363,7 @@ public partial class MainWindow
         ShowDdShots(i.VnId, i.Screenshots, version);
         PerfMarks.Mark("saved:shots");
         Log.Info($"TV Want to read details: {i.VnId} from the saved data ({i.Screenshots.Count} screenshot(s) known)");
+        V5FetchSavedMeta(r, version); // v1.75 tags, rating and links from VNDB's work (the same as Discover)
     }
 
     /// <summary>v1.31 Manage saved title from Details (the same sheet as the shelf's X); focus comes back to Details.</summary>
@@ -384,6 +415,7 @@ public partial class MainWindow
         TvDdShotCount.Text = "";
         BuildDdSrcTabs();
         LoadDdMine(vnId, version);
+        V81DdBgFor(vnId, version, loading: true); // v1.81 the previous title's background goes
     }
 
     /// <summary>My screenshots of this work: every library edition linked to it (VN Library captures and Steam's own), newest first.</summary>
@@ -435,6 +467,7 @@ public partial class MainWindow
         BuildDdThumbs();
         SelectDdShot(_ddSrcPos.GetValueOrDefault(_ddSrc), focus: false);
         if (_ddArtPosterOnly) UpgradeDdArtFromShots(vnId); // v1.48 only a poster behind the page so far: the title's own screenshot
+        V81DdBgFor(vnId, version, loading: false); // v1.81 its first screenshot, blurred, behind the page
     }
 
     /// <summary>"VNDB screenshots" (one source) or the two sources as tabs with their LB / RB prompts (both have pictures).</summary>
@@ -445,6 +478,7 @@ public partial class MainWindow
         if (!both)
         {
             string label = _ddMine.Count > 0 && _ddShots.Count == 0 ? "My screenshots" : DdSteamApp is not null ? "Steam screenshots" : "VNDB screenshots";
+            if (MtDdOn) label = _ddMine.Count > 0 && _ddShots.Count == 0 ? V5SrcLabel(true, _ddMine.Count) : _ddShots.Count > 0 ? V5SrcLabel(false, _ddShots.Count) : "Screenshots"; // v1.75 real counts
             TvDdSrcTabs.Children.Add(new TextBlock { Text = label, FontSize = 26, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("T_FFF8F1EC") });
         }
         else
@@ -452,17 +486,18 @@ public partial class MainWindow
             {
                 bool on = src == _ddSrc;
                 int count = src == DdSource.Mine ? _ddMine.Count : _ddShots.Count;
-                var text = new TextBlock { Text = $"{(src == DdSource.Mine ? "My screenshots" : "VNDB")}  {count}", FontSize = 24, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
+                var text = new TextBlock { Text = MtDdOn ? V5SrcLabel(src == DdSource.Mine, count) : $"{(src == DdSource.Mine ? "My screenshots" : "VNDB")}  {count}", FontSize = 24, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
                 if (on) text.SetResourceReference(TextBlock.ForegroundProperty, "AccentHoverBrush"); else text.SetResourceReference(TextBlock.ForegroundProperty, "T_FFEADFD9");
                 var b = new Button { Style = (Style)FindResource("TvQuietButton"), BorderBrush = Brushes.Transparent, Tag = "ddsrc", DataContext = src, Height = 50, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), Content = text };
                 AutomationProperties.SetName(b, $"{(src == DdSource.Mine ? "My screenshots" : "VNDB screenshots")}, {count}{(on ? ", shown" : "")}");
                 b.Click += (_, _) => SetDdSource(src, "tab");
                 TvDdSrcTabs.Children.Add(b);
             }
-        bool glyphs = both && _tvPadPrompts;
+        bool glyphs = both && _tvPadPrompts && !MtDdOn; // v1.75 LB / RB browse titles in the shared layout (the tabs: Up from the strip, or a click)
         TvDdSrcLb.Content = glyphs ? PadGlyph("LB", 0.8) : null;
         TvDdSrcRb.Content = glyphs ? PadGlyph("RB", 0.8) : null;
         TvDdSrcLb.Visibility = TvDdSrcRb.Visibility = glyphs ? Visibility.Visible : Visibility.Collapsed;
+        V81DdTabs(); // v1.81 active semibold + underline, inactive quieter
     }
 
     /// <summary>LB: My screenshots, RB: VNDB (each at its own last picture); with one source nothing changes.</summary>
@@ -537,6 +572,7 @@ public partial class MainWindow
             TvDdPreviewFrame.Width = vw; TvDdPreviewFrame.Height = vh;
             TvDdPreview.MaxWidth = Math.Max(1, vw - 2); TvDdPreview.MaxHeight = Math.Max(1, vh - 2);
         }
+        if (MtDdOn && vw > 0) V5FitFrame(TvDdPreviewFrame, TvDdPreview, vw, vh); // v1.75 the picture's own frame inside the viewport
         SizeDdExpPreview(); // v1.67 the experiment's medium preview box
         if (Math.Abs(vw - _ddViewW) > 0.5 || Math.Abs(vh - _ddViewH) > 0.5)
         {
@@ -646,6 +682,7 @@ public partial class MainWindow
         PlaceDdStrip(index); // v1.36 as many as fit, the selected one in view
         if (focus && index < tiles.Count) PadNavigator.SetFocus(tiles[index]);
         TvDdExpCount.Text = $"{index + 1} / {n}";
+        V5SyncShotGlyphs(); // v1.75 LT / RT beside the count
         if (DdExpActive) DdExpBackdropFollow(index); // v1.69 a screenshot backdrop follows the selected screenshot
         // v1.67 the experiment's preview is hidden: no full-size picture until it shows (the strip's own cells load as before)
         if (DdExpActive && !_ddExpShown) { _ddExpPendingLoad = true; TvDdPreview.Source = null; Log.Info($"Series layout (experimental): picture {index + 1} / {n} selected; full size loads when the preview shows"); return; }
@@ -675,6 +712,7 @@ public partial class MainWindow
             if (t.IsCompletedSuccessfully && t.Result is BitmapSource bmp)
             {
                 TvDdPreview.Source = bmp; TvDdPreviewFrame.Visibility = Visibility.Visible; TvDdShotsNote.Text = "";
+                if (MtDdOn) V5FitFrame(TvDdPreviewFrame, TvDdPreview, _ddViewW, _ddViewH); // v1.75 a 4:3 picture gets a 4:3 frame
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (!ReferenceEquals(TvDdPreview.Source, bmp)) return;
@@ -758,8 +796,9 @@ public partial class MainWindow
         if (_ddSynFull.Length == 0) return;
         if (_ddReadMore) { LayoutDdSynopsisView(); return; } // v1.32 the full Synopsis has its own room
         const double lh = 35;
-        double room = TvDdSynHost.ActualHeight - 4;
+        double room = _v5Order ? V5DdSynRoom() : TvDdSynHost.ActualHeight - 4; // v1.75 docked under the facts: what the column leaves
         int lines = DdExpActive ? 4 : Math.Clamp((int)Math.Floor(room / lh), 2, 40); // v1.67 the experiment: a short excerpt
+        // v1.76 the preview takes the room the column leaves (1.75 capped it at four lines, which left STEINS;GATE three short lines)
         TvDdSynScroll.OpacityMask = null;
         double width = TvDdSynHost.ActualWidth > 50 ? TvDdSynHost.ActualWidth - 6 : 600;
         var (preview, cut) = Controls.SynopsisFit.Fit(_ddSynFull, TvDdSynopsis, width, lines);
@@ -767,6 +806,7 @@ public partial class MainWindow
         _ddSynCut = cut;
         TvDdSynScroll.MaxHeight = lines * lh + 4;
         Log.Info($"TV Discover details: synopsis {(cut ? $"cut to {lines} line(s)" : "complete")} at width {width:0} (room {room:0})");
+        if (MtDdOn) V5SyncReadRow(); // v1.76 the Read more link follows the measured cut (also right after the reader closes)
         QueueTvHints(); // v1.32 Y (Read more) is offered once the preview is known to be cut
     }
 
@@ -793,6 +833,13 @@ public partial class MainWindow
     }
 
     private void BuildDdActions(Views.DiscoverRow r, string? synopsis)
+    {
+        // v1.75 a saved edition's Steam AppID is the one Trailer & news uses (verified when it was saved; never guessed)
+        if (Wishlist.Get(r.Result.Vn.Id)?.Edition?.SteamAppId is int ea && !_wantSteamEdition.ContainsKey(r.Result.Vn.Id)) _wantSteamEdition[r.Result.Vn.Id] = ea;
+        BuildDdActionsCore(r, synopsis); V5AfterDdActions(r);
+    }
+
+    private void BuildDdActionsCore(Views.DiscoverRow r, string? synopsis)
     {
         // v1.65 a rebuild that comes before the previous one's refocus ran keeps that pending target (focus is on a removed button then)
         var keep = (PadNavigator.FocusOf(this) is FrameworkElement { Tag: string k } f && TvDdActions.IsAncestorOf(f) ? k : null) ?? _ddKeepPending;
@@ -1036,6 +1083,7 @@ public partial class MainWindow
             QueueTvHints();
             return;
         }
+        if (V5DdPad(f, cmd, actions)) return; // v1.75 the shared layout: LB / RB titles, LT / RT screenshots, X More, Read more row
         if (cmd == NavCommand.Back)
         {
             if (_ddTrail.Count > 0) { CloseDdLink("B"); return; } // v1.32 back from a linked work to the work it was opened from
@@ -1146,6 +1194,7 @@ public partial class MainWindow
             yield return ("B", "Esc", "Close synopsis", () => HandleTvDdPad(NavCommand.Back));
             yield break;
         }
+        if (MtDdOn) { foreach (var h in V5DdHints(f)) yield return h; yield break; } // v1.75
         if (tag == "ddrail")
         {
             yield return ("A", "Enter", "Actions", () => HandleTvDdPad(NavCommand.Accept));
@@ -1170,6 +1219,7 @@ public partial class MainWindow
     private bool TvDdKey(KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (V5DdKey(key) is { } vk) { HandleTvDdPad(vk); return true; } // v1.75
         NavCommand? c = key switch
         {
             Key.Escape or Key.Back => NavCommand.Back, Key.Up => NavCommand.Up, Key.Down => NavCommand.Down, Key.Left => NavCommand.Left, Key.Right => NavCommand.Right,

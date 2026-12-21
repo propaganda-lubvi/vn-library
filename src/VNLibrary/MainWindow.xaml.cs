@@ -106,6 +106,7 @@ public partial class MainWindow : Window
             // The page opens at the top (banner first); focusing the shelf must not scroll it.
             // v1.18: logical focus only while the window isn't active (a Win32 focus call would pull it to the front).
             Services.PadNavigator.SetFocus(Library);
+            V80ApplyColorMode(); // v1.80 Light / Dark (the saved choice; Dark when there is none)
             _glassApplied = Glass;
             if (Glass) { Log.Info("Glass appearance on"); ApplyGlassChrome(); }
             UpdateHero();
@@ -133,12 +134,15 @@ public partial class MainWindow : Window
                     _languagesExpanded = false;
                     WatchSelectedGallery();
                     UpdateHero();
-                    UpdateHeroText();
+                    if (!_tv) UpdateHeroText();
                     // v1.67 the Desktop gallery's two tiles only when the Desktop view is shown: in TV Mode every poster selected decoded
                     // (and fetched) two screenshots for that hidden strip; TV Details has its own pictures. Loaded on leaving TV Mode.
                     if (!_tv) _vm.Selected?.EnsureShotsLoaded();
-                    _vm.Selected?.RefreshPersonal();
-                    UpdateGallery(selectionChanged: true);
+                    // v1.80 in TV Mode the Desktop gallery strip, its two decoded tiles and the hero text are hidden: the list is still
+                    // read (TV Details uses it), the tiles and the text layout wait until TV Mode ends (1.79 decoded 3840x2160 captures
+                    // and refitted the About text for every poster the TV selection passed)
+                    _vm.Selected?.RefreshPersonal(decodeTiles: !_tv);
+                    if (!_tv) UpdateGallery(selectionChanged: true); else _deskDeferred = true;
                     HiddenNotice.Visibility = Visibility.Collapsed;
                     QueueBackToSelected();
                     UpdateTvArtForSelection();
@@ -1089,7 +1093,9 @@ public partial class MainWindow : Window
             }).ContinueWith(t =>
             {
                 if (t.IsFaulted || t.Result is not { } th || v != _heroVersion || !FollowArtwork) return;
-                try { ThemeService.Apply(th); } catch (Exception ex) { Log.Error("Applying the artwork theme failed", ex); }
+                // v1.80 at once in TV Mode: the 420 ms fade rebuilt the window's theme dictionary ~11 times per selection (every
+                // resource lookup in the window, TV Mode included, re-resolved each time) while TV Mode shows none of it animating
+                try { ThemeService.Apply(th, animate: !_tv); } catch (Exception ex) { Log.Error("Applying the artwork theme failed", ex); }
             }, TaskScheduler.FromCurrentSynchronizationContext());
             return;
         }
@@ -1381,10 +1387,35 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Gradient colours from the artwork itself (neutral when there is none).</summary>
+    private static readonly Dictionary<string, (DateTime Stamp, (Color, Color, Color) Colors)> ScenePaletteCache = new(StringComparer.OrdinalIgnoreCase);
+
     private static (Color Left, Color Mid, Color Right) Palette(string? path)
     {
         var n = HeroVisual.Neutral;
-        if (path is null || Art.Load(path, 48) is not { } small) return (n.Left, n.Mid, n.Right);
+        if (path is null) return (n.Left, n.Mid, n.Right);
+        // v1.74.1 cached per file (and its write time): 1.74 decoded the whole file again on every scene change (a 3840×2880 PNG took
+        // ~0.3 s after its shown band was already decoded), which is most of the wait before a page's wallpaper appears
+        DateTime stamp = default;
+        try { stamp = System.IO.File.GetLastWriteTimeUtc(path); } catch { }
+        lock (ScenePaletteCache) if (ScenePaletteCache.TryGetValue(path, out var hit) && hit.Stamp == stamp) return hit.Colors;
+        var colors = PaletteUncached(path);
+        lock (ScenePaletteCache) { if (ScenePaletteCache.Count > 512) ScenePaletteCache.Clear(); ScenePaletteCache[path] = (stamp, colors); }
+        return colors;
+    }
+
+    /// <summary>v1.74.1 the cached colours only (null when they would need a decode).</summary>
+    private static (Color Left, Color Mid, Color Right)? PalettePeek(string? path)
+    {
+        if (path is null) return Palette(null);
+        DateTime stamp = default;
+        try { stamp = System.IO.File.GetLastWriteTimeUtc(path); } catch { }
+        lock (ScenePaletteCache) return ScenePaletteCache.TryGetValue(path, out var hit) && hit.Stamp == stamp ? hit.Colors : null;
+    }
+
+    private static (Color Left, Color Mid, Color Right) PaletteUncached(string path)
+    {
+        var n = HeroVisual.Neutral;
+        if (Art.Load(path, 48) is not { } small) return (n.Left, n.Mid, n.Right);
         try
         {
             var bgra = new FormatConvertedBitmap(small, PixelFormats.Bgra32, null, 0);
@@ -1399,11 +1430,12 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Decoded artwork, most recent first. Width 0 = the small pre-blurred version used for the shelf glow.</summary>
-    private BitmapSource? LoadCached(string path, int width)
+    private BitmapSource? LoadCached(string path, int width, bool peek = false)
     {
         string key = $"{path}|{width}";
         lock (_bgCache)
             if (_bgCache.TryGetValue(key, out var hit)) { _bgOrder.Remove(key); _bgOrder.AddFirst(key); return hit; }
+        if (peek) return null; // v1.74.1 memory only
         var bmp = width == 0 ? Art.LoadSoft(path) : Art.Load(path, width);
         if (bmp is null) return null;
         lock (_bgCache)
@@ -1419,7 +1451,7 @@ public partial class MainWindow : Window
     /// pixels around it), decoded alone and kept in the same cache under its own key; null when that part is most of the picture
     /// (nothing to save) or the sizes are unknown. Drawn with neutral Fill framing it covers the screen exactly as the whole picture did.
     /// </summary>
-    private BitmapSource? LoadBandCached(string path, int decodeWidth, ImageSize native, ArtFraming framing, double frameW, double frameH)
+    private BitmapSource? LoadBandCached(string path, int decodeWidth, ImageSize native, ArtFraming framing, double frameW, double frameH, bool peek = false)
     {
         if (frameW < 16 || frameH < 16 || native.Width < 2 || native.Height < 2 || decodeWidth < 2) return null;
         double dw = decodeWidth, dh = Math.Max(1, Math.Round(native.Height * (double)decodeWidth / native.Width));
@@ -1433,6 +1465,7 @@ public partial class MainWindow : Window
         string key = $"{path}|{decodeWidth}|band {band}";
         lock (_bgCache)
             if (_bgCache.TryGetValue(key, out var hit)) { _bgOrder.Remove(key); _bgOrder.AddFirst(key); return hit; }
+        if (peek) return null; // v1.74.1 memory only
         var bmp = Art.LoadBand(path, decodeWidth, band);
         if (bmp is null) return null;
         Log.Info($"TV scene: {System.IO.Path.GetFileName(path)} {native.Width}x{native.Height} decoded as its shown band {bmp.PixelWidth}x{bmp.PixelHeight} at {band.X},{band.Y} " +
@@ -2012,6 +2045,9 @@ public partial class MainWindow : Window
         if (WhatsNewKey(e)) return; // v1.61.2 modal
         if (WallOnlyKey(e)) return; // v1.61.2
         if (FavPickerKey(e)) return; // v1.61.2 Wallpaper Only: F8; any key while it shows only wakes
+        if (V8DrawerKey(e)) return; // v1.78 Refine / Menu drawer
+        if (AgKey(e)) return; // v1.76 Add games drawer
+        if (CnKey(e)) return; // v1.75 New collection panel
         if (PanelKey(e)) return; // v1.62 Add from Steam / Quick Search: arrows, Enter, Esc, Space; letters go to its field
         // v1.38: keys get the same hold as the controller while a launched game is opening, closing or drawn over the launcher
         // (a second Enter while the game starts, the Esc/Enter that just closed the game). System keys (Alt+Tab, Alt+F4) pass.
@@ -2768,10 +2804,17 @@ public partial class MainWindow : Window
         }
         PlaySessionClock.Record(vm.Model, d);
         vm.Model.LastSessionSeconds = (long)Math.Round(d.TotalSeconds); // v1.15: shown in Continue
-        Log.Info($"Play time: +{d.TotalMinutes:0.0} min for '{vm}' ({why}); total {vm.Model.PlayTimeSeconds} s");
+        // v1.77 "Last session" is when the latest recorded session ended. 1.14–1.76 kept the launch-confirmation time here, so a game
+        // closed after an hour read "1 hour ago". Only a counted session moves it (a short, uncounted run keeps the earlier record).
+        var endUtc = DateTime.UtcNow;
+        var startedUtc = vm.Model.LastPlayedUtc;
+        if (vm.Model.LastPlayedUtc is not DateTime lp || lp < endUtc) vm.Model.LastPlayedUtc = endUtc;
+        Log.Info($"Play time: +{d.TotalMinutes:0.0} min for '{vm}' ({why}); total {vm.Model.PlayTimeSeconds} s; last session ended {endUtc:O} (was {startedUtc?.ToString("O") ?? "none"})");
         vm.Refresh();
+        _vm.OnEntryChanged(); // v1.77 Continue order and the visible summaries follow at once
         SaveLibrary();
         if (ReferenceEquals(vm, _vm.Selected)) UpdateHeroText();
+        V7RefreshPlayFacts(vm, "session ended");
     }
 
     /// <summary>A new standalone/remapper session replaces the old one, whose exit can then no longer be observed: count it up to now.</summary>

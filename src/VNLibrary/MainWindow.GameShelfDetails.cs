@@ -148,7 +148,7 @@ public partial class MainWindow
         _gdLaunch = new TextBlock { FontSize = 21, Margin = new Thickness(2, 6, 0, 0), TextWrapping = TextWrapping.Wrap, MaxHeight = 56, TextTrimming = TextTrimming.CharacterEllipsis };
         _gdLaunch.SetResourceReference(TextBlock.ForegroundProperty, "T_FFEADFD9");
         _gdTextScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(2, 6, 0, 0), VerticalAlignment = VerticalAlignment.Top };
-        _gdText = new TextBlock { FontSize = 23, TextWrapping = TextWrapping.Wrap, LineHeight = 33, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextTrimming = TextTrimming.WordEllipsis };
+        _gdText = new TextBlock { FontSize = 23, TextWrapping = TextWrapping.Wrap, LineHeight = 33, LineStackingStrategy = LineStackingStrategy.BlockLineHeight }; // v1.74.1 the preview is fitted (SynopsisFit), not trimmed
         _gdText.SetResourceReference(TextBlock.ForegroundProperty, "T_FFF8F1EC");
         _gdTextScroll.Content = _gdText;
         head.Children.Add(_gdTitle); head.Children.Add(_gdSub); head.Children.Add(_gdLaunch);
@@ -387,8 +387,10 @@ public partial class MainWindow
               + (meta is not null && (meta.CoverManual || meta.DescriptionManual || meta.TitleManual) ? " Your own " + string.Join(", ", new[] { meta.TitleManual ? "title" : null, meta.DescriptionManual ? "description" : null, meta.CoverManual ? "cover" : null }.OfType<string>()) + " stays." : "")
               + (entry is not null && entry.Model.Source == EntrySource.Local ? (HasNoLaunch(entry.Model) ? " Launch: no executable linked yet." : $" Launch: {entry.Model.ExePath}") : "");
         var desc = GdDescription(entry, info, id);
+        _gdDescFull = desc; // v1.74.1 the preview is fitted from this (FitGdDescription)
         _gdText!.Text = desc;
         _gdReadText!.Text = desc;
+        FitGdDescription();
         _gdTextScroll!.ScrollToVerticalOffset(0);
         _gdIgdb!.Visibility = info?.SourceUrl is not null ? Visibility.Visible : Visibility.Collapsed;
         // cover: the library game's own, else the cached catalog cover, else the poster's
@@ -417,6 +419,7 @@ public partial class MainWindow
     /// <summary>Read more is offered when the description doesn't fit the short preview.</summary>
     private bool GdDescriptionCut()
     {
+        if (_gdDescFitted) return _gdDescCut; // v1.74.1 the fitter's answer (a trailing source credit alone never counts)
         if (_gdText is null || _gdTextScroll is null || _gdText.ActualWidth <= 0) return (_gdText?.Text.Length ?? 0) > 260;
         var probe = new TextBlock { Text = _gdText.Text, FontSize = _gdText.FontSize, LineHeight = _gdText.LineHeight, LineStackingStrategy = _gdText.LineStackingStrategy, TextWrapping = TextWrapping.Wrap, FontFamily = _gdText.FontFamily };
         probe.Measure(new Size(_gdText.ActualWidth, double.PositiveInfinity));
@@ -424,6 +427,9 @@ public partial class MainWindow
     }
 
     private Border? _gdDescHost;
+    private string _gdDescFull = "";
+    private bool _gdDescCut, _gdDescFitted;
+    private FrameworkElement? _gdReadOpener;
 
     /// <summary>v1.50 the nearest action on the wrapped line above (-1) or below (+1), if the row wraps.</summary>
     private Button? GdActionLine(List<Button> actions, Button from, int dir)
@@ -441,7 +447,17 @@ public partial class MainWindow
         if (_gdDescHost is null || _gdText is null || _gdDescHost.ActualHeight <= 0) return;
         double lh = _gdText.LineHeight > 0 ? _gdText.LineHeight : 33;
         double room = _gdDescHost.ActualHeight - 6;
-        _gdText.MaxHeight = Math.Max(2, Math.Floor(room / lh)) * lh;
+        int lines = (int)Math.Max(2, Math.Floor(room / lh));
+        _gdText.MaxHeight = lines * lh;
+        // v1.74.1 whole, fully opaque lines that end at a word with one "…" (or at a sentence's end when that is close), measured at the
+        // real width; 1.50–1.74 used WPF's word ellipsis on the clipped block
+        double width = _gdTextScroll is { ActualWidth: > 50 } ts ? ts.ActualWidth : _gdDescHost.ActualWidth - 2;
+        if (_gdDescFull.Length > 0 && width > 50)
+        {
+            var (preview, cut) = Controls.SynopsisFit.Fit(_gdDescFull, _gdText, width, lines);
+            if (_gdText.Text != preview) _gdText.Text = preview;
+            _gdDescCut = cut; _gdDescFitted = true;
+        }
         if (_gdActions?.Children.OfType<Button>().FirstOrDefault(b => b.Tag as string == "gda-read") is { } rb)
         {
             var want = GdDescriptionCut() ? Visibility.Visible : Visibility.Collapsed;
@@ -639,6 +655,7 @@ public partial class MainWindow
     private void OpenGdRead(string how)
     {
         if (_gdReadHost is null) return;
+        _gdReadOpener = PadNavigator.FocusOf(this) as FrameworkElement; // v1.74.1 B returns here
         _gdReadScroll!.ScrollToTop();
         _gdReadHost.Visibility = Visibility.Visible;
         if (Animate) PanelEntrance(_gdReadHost, 150, 10);
@@ -650,7 +667,14 @@ public partial class MainWindow
     {
         if (!GdReadOpen) return false;
         _gdReadHost!.Visibility = Visibility.Collapsed;
-        if (how is not null) { FocusGdAction("gda-read"); QueueTvHints(); }
+        var opener = _gdReadOpener; _gdReadOpener = null;
+        if (how is not null)
+        {
+            // v1.74.1 the control that opened it (Read more, or what had focus at Y); Read more when that is gone
+            if (opener is { IsVisible: true, Focusable: true } && _gdRoot!.IsAncestorOf(opener) && !_gdReadHost.IsAncestorOf(opener)) PadNavigator.SetFocus(opener);
+            else FocusGdAction("gda-read");
+            QueueTvHints();
+        }
         return true;
     }
 
@@ -1021,8 +1045,9 @@ public partial class MainWindow
             switch (cmd)
             {
                 case NavCommand.Back or NavCommand.Accept or NavCommand.Details: CloseGdRead(cmd.ToString()); break;
-                case NavCommand.Down: _gdReadScroll!.ScrollToVerticalOffset(_gdReadScroll.VerticalOffset + 120); break;
-                case NavCommand.Up: _gdReadScroll!.ScrollToVerticalOffset(Math.Max(0, _gdReadScroll.VerticalOffset - 120)); break;
+                // v1.74.1 the shared frame-clock follower (1.45–1.74: an instant 120-unit jump per press and hold repeat)
+                case NavCommand.Down: SynUse(_gdReadScroll!, () => GdReadOpen); SynNudgeView(120); break;
+                case NavCommand.Up: SynUse(_gdReadScroll!, () => GdReadOpen); SynNudgeView(-120); break;
             }
             return;
         }
@@ -1038,7 +1063,8 @@ public partial class MainWindow
                 OpenGdMoreSheet("X");
                 return;
             case NavCommand.Details:
-                OpenGdRead("Y");
+                if (GdDescriptionCut()) OpenGdRead("Y"); // v1.74.1 only when there is more text to read
+                else Log.Info("Game Details: Y ignored (the whole description is shown)");
                 return;
             case NavCommand.Accept:
                 if (inside) PadNavigator.Activate(f!); else FocusGdAction(null);
@@ -1138,7 +1164,7 @@ public partial class MainWindow
         var f = PadNavigator.FocusOf(this) as FrameworkElement;
         yield return ("A", "Enter", f?.Tag is "gdshot" ? "View" : "Choose", Cmd(NavCommand.Accept));
         yield return ("X", "Menu", "More actions", Cmd(NavCommand.Menu));
-        yield return ("Y", "I", "Read more", Cmd(NavCommand.Details));
+        if (GdDescriptionCut()) yield return ("Y", "I", "Read more", Cmd(NavCommand.Details)); // v1.74.1
         yield return ("B", "Esc", GdInSeriesMember ? "Series" : _gdBack is not null ? "My Profile" : "Back", Cmd(NavCommand.Back));
     }
 }

@@ -41,8 +41,8 @@ public partial class MainWindow
         TvDdPosterHost.Height = h;
         TvDdPosterHost.Width = pw;
         TvDdPosterHost.Margin = new Thickness(0, 6, layoutH >= 1000 ? 28 : 22, 0);
-        var cover = r!.Cover;
-        var item = Wishlist.Get(r.Result.Vn.Id);
+        var item = Wishlist.Get(r!.Result.Vn.Id);
+        var cover = r.Cover ?? (item is not null ? Wishlist.Cover(item, 460) : null) ?? LibraryEditionsOf(r.Result.Vn.Id).Select(e => e.Cover).FirstOrDefault(c => c is not null); // v1.75 a standalone Details of a saved title: its saved poster
         bool hidden = item is { PosterArt: null, CoverHidden: true };
         TvDdPosterImg.Source = cover;
         TvDdPosterSoft.Source = TinyCover.Of(cover);

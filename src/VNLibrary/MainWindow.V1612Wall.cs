@@ -139,6 +139,7 @@ public partial class MainWindow
         if (how.StartsWith("mouse", StringComparison.Ordinal)) ShowTvPointer("Wallpaper Only: mouse"); else HideTvPointer("Wallpaper Only: woken");
         UpdateTvHints();
         Log.Info($"Wallpaper Only: off ({how}; not passed on); focus {PadNavigator.DescribeFocus(this)}");
+        V6QueueStripGuard("Wallpaper Only off"); // v1.76
     }
 
     /// <summary>Controller commands: F8's partner (View held) enters; anything while on wakes and is used up.</summary>

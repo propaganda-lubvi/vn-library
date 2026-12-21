@@ -77,6 +77,7 @@ public partial class MainWindow
         b.Click += (_, _) => OpenStoreSheet(vm, b);
         AutomationProperties.SetItemStatus(b, $"{label} · Steam AppID {subj.AppId}");
         TvDetailsActions.Children.Add(b);
+        V5LibActions(); // v1.75
         Log.Info($"Steam media: Details entry point '{label}' for '{vm.Title}' (AppID {subj.AppId})");
         if (refocus) PadNavigator.SetFocus(b);
     }

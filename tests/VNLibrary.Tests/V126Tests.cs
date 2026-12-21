@@ -99,7 +99,7 @@ public sealed class V126TagTests
     {
         var tags = new TagSet(); var t = tags.Create("comfy")!;
         var f = new LibraryFilter(true, new HashSet<ReadingStatus?> { ReadingStatus.OnHold, ReadingStatus.Reading }) { Source = SourceFilter.Local, Played = PlayedFilter.Played }.WithTag(t.Id, true);
-        Assert.Equal("Favorites · Reading, On hold · #comfy · On this PC · Played", f.Describe(id => tags.Get(id)?.Name));
+        Assert.Equal("Favorites · Reading, On hold · #comfy · Local games · Played", f.Describe(id => tags.Get(id)?.Name));
         Assert.Equal("Favorites, status Reading or On hold, tagged #comfy, on this PC, played", f.RuleText(id => tags.Get(id)?.Name));
         Assert.Equal("Every game", LibraryFilter.None.RuleText(null));
     }

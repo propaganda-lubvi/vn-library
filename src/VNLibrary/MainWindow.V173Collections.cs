@@ -104,7 +104,8 @@ public partial class MainWindow
         return new Grid { Background = (Brush)FindResource("T_B30E0A0B"), Children = { new Border { Background = wash }, icon } };
     }
 
-    /// <summary>v1.74 the TV tile's picture: 0 → neutral, 1 → one cover, 2 → two side by side, 3 → 2×2 with the last cell quiet, 4+ → 2×2.</summary>
+    /// <summary>v1.74 the TV tile's picture: 0 → neutral, 1 → one cover, 2 → two side by side, 3 → one full-height cover on the left and two
+    /// stacked on the right (v1.79; 1.74–1.78: 2×2 with the last cell quiet), 4+ → 2×2. Each title once.</summary>
     private UIElement ColTvTileArt(CollectionTile t)
     {
         var covers = ColDistinct(t).Take(4).ToList();
@@ -112,6 +113,17 @@ public partial class MainWindow
         if (covers.Count == 0)
         {
             var g0 = new Grid { Background = surface };
+            if (!ColAutomatic(t) && t.Id is not null)
+            {
+                // v1.79 an empty manual collection (stays in the overview so games can be added): a clear collection icon
+                var accent = (FindResource("AccentBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(0x8F, 0xB8, 0xE8);
+                g0.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(0x33, accent.R, accent.G, accent.B), Color.FromArgb(0x08, accent.R, accent.G, accent.B), 90) });
+                var ic = new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 64, Opacity = 0.85, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                ic.SetResourceReference(TextBlock.ForegroundProperty, "T_FFEADFD9");
+                AutomationProperties.SetName(ic, "Empty collection icon");
+                g0.Children.Add(ic);
+                return g0;
+            }
             g0.Children.Add(new TextBlock { Text = t.BuiltIn && t.Glyph is { } gl ? gl : "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 40, Opacity = 0.35,
                 Foreground = (Brush)FindResource("MutedBrush"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
             return g0;
@@ -119,18 +131,11 @@ public partial class MainWindow
         var grid = new Grid { Background = surface };
         grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.RowDefinitions.Add(new RowDefinition()); grid.RowDefinitions.Add(new RowDefinition());
-        (int C, int R, int CS, int RS)[] cells = covers.Count switch
-        {
-            1 => [(0, 0, 2, 2)],
-            2 => [(0, 0, 1, 2), (1, 0, 1, 2)],
-            _ => [(0, 0, 1, 1), (1, 0, 1, 1), (0, 1, 1, 1), (1, 1, 1, 1)],
-        };
-        for (int i = 0; i < cells.Length; i++)
+        var cells = CollectionMosaic.Cells(covers.Count); // v1.79 the shared rule: 3 = one tall on the left, two stacked on the right
+        for (int i = 0; i < cells.Count; i++)
         {
             var (c, r, cs, rs) = cells[i];
-            UIElement cell = i >= covers.Count
-                ? new Border { Background = new SolidColorBrush(Color.FromArgb(0x26, 0x00, 0x00, 0x00)) } // three titles: the fourth cell stays quiet
-                : covers[i].Cover is not null && !covers[i].CoverIsPlaceholder ? BoundCover(covers[i])
+            UIElement cell = covers[i].Cover is not null && !covers[i].CoverIsPlaceholder ? BoundCover(covers[i])
                 : new Border { Background = (Brush)FindResource("T_CC150F11"), Child = new TextBlock { Text = covers[i].Title, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.WordEllipsis,
                     TextAlignment = TextAlignment.Center, FontStyle = FontStyles.Italic, FontFamily = (FontFamily)FindResource("SerifHeadingFont"), FontSize = 17, Margin = new Thickness(8, 12, 8, 8), Foreground = (Brush)FindResource("T_FFEADFD9") } };
             if (cell is Image img) RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
@@ -170,7 +175,7 @@ public partial class MainWindow
         Controls.RoundClip.SetRadius(clip, 9);
         face.Children.Add(clip);
         var name = new TextBlock { Text = t.Name, FontSize = 22, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, Style = ColNameStyle(), Tag = "colname" };
-        var count = new TextBlock { Text = CollectionMosaic.CountText(t.Count), FontSize = 18, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.75 };
+        var count = new TextBlock { Text = t.Count == 0 && t.Id is not null && !ColAutomatic(t) ? "0 games" : CollectionMosaic.CountText(t.Count), FontSize = 18, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.75 }; // v1.79 an empty manual collection: "0 games"
         count.SetResourceReference(TextBlock.ForegroundProperty, "T_FFEADFD9");
         var cap = new StackPanel { Margin = new Thickness(1, 12, 2, 0), Children = { name, count }, Effect = ColTextShadow };
         Grid.SetRow(cap, 1);
@@ -318,7 +323,7 @@ public partial class MainWindow
         var key = t.Id ?? Guid.Empty;
         string sig = $"{key}:{t.Name}:{t.Count}:{string.Join(",", t.Games.Take(ColMembersMax).Select(g => g.Id.ToString("N")[..6]))}";
         // the header follows the selection at once (cheap); the covers only when the collection or its titles changed
-        _colHeadName!.Text = t.Name; _colHeadCount!.Text = CollectionMosaic.CountText(t.Count);
+        _colHeadName!.Text = t.Name; _colHeadCount!.Text = t.Count == 0 && t.Id is not null && !ColAutomatic(t) ? "0 games" : CollectionMosaic.CountText(t.Count); // v1.79
         _colOpen!.Visibility = Visibility.Visible;
         _colRename!.Visibility = ColOwn(t) ? Visibility.Visible : Visibility.Collapsed;
         _colMore!.Visibility = ColHasMenu(t) ? Visibility.Visible : Visibility.Collapsed;

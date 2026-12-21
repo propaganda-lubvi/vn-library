@@ -330,6 +330,9 @@
 
         <!-- ===== v1.16 TV Mode: large controls with one strong focus outline (white core, soft accent glow) drawn by the
              control itself, so the controller's focus halo is not added on top. ===== -->
+        <!-- v1.80 the controller focus ring of every TV control and the open tab's text: white here; Light puts navy in TvRoot -->
+        <SolidColorBrush x:Key="TvRingBrush" Color="White" />
+        <SolidColorBrush x:Key="TvTabActiveText" Color="White" />
         <Style x:Key="TvButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -350,7 +353,7 @@
                                     Padding="{TemplateBinding Padding}">
                                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                             </Border>
-                            <Border x:Name="Ring" Margin="-7" CornerRadius="20" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-7" CornerRadius="20" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource T_8CF4ECE7}" /></Trigger>
@@ -361,6 +364,43 @@
                             </Trigger>
                             <!-- v1.18: e.g. Move up on the first Play Next row -->
                             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.32" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- v1.78 a row of the right-side drawers (Refine, Menu): full-width content, the TV focus ring (white outline + accent glow) -->
+        <Style x:Key="TvDrawerRow" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="{DynamicResource MtTextBrush}" />
+            <Setter Property="Background" Value="#FF232C42" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="Padding" Value="30,0,28,0" />
+            <Setter Property="Height" Value="84" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Glow" Margin="-11" CornerRadius="24" BorderThickness="9" BorderBrush="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False">
+                                <Border.Effect><BlurEffect Radius="12" /></Border.Effect>
+                            </Border>
+                            <Border x:Name="Bd" CornerRadius="16" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch" />
+                            </Border>
+                            <Border x:Name="Ring" Margin="-6" CornerRadius="22" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#59FFFFFF" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.85" /></Trigger>
+                            <Trigger Property="IsFocused" Value="True">
+                                <Setter TargetName="Ring" Property="Opacity" Value="1" />
+                                <Setter TargetName="Glow" Property="Opacity" Value="0.6" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -382,7 +422,7 @@
                             <ContentPresenter />
                             <Ellipse x:Name="Bd" StrokeThickness="1.5" Stroke="#99000000" IsHitTestVisible="False" />
                             <!-- focus: the white ring outside the backing, plus the accent glow (clearly unlike the resting outline) -->
-                            <Ellipse x:Name="Ring" Margin="-12" StrokeThickness="4" Stroke="White" Opacity="0" IsHitTestVisible="False" />
+                            <Ellipse x:Name="Ring" Margin="-12" StrokeThickness="4" Stroke="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Stroke" Value="White" /></Trigger>
@@ -420,7 +460,7 @@
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             </Border>
                             <Border x:Name="Edge" Margin="-9.5" CornerRadius="25" BorderThickness="1.5" BorderBrush="#A6000000" Opacity="0" IsHitTestVisible="False" />
-                            <Border x:Name="Ring" Margin="-8" CornerRadius="24" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-8" CornerRadius="24" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource T_8CF4ECE7}" /></Trigger>
@@ -450,7 +490,7 @@
                                 <Border.Effect><BlurEffect Radius="12" /></Border.Effect>
                             </Border>
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
-                            <Border x:Name="Ring" Margin="-12,-8" CornerRadius="18" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-12,-8" CornerRadius="18" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsFocused" Value="True">
@@ -506,13 +546,13 @@
                                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                             </Border>
                             <Border x:Name="Under" Height="3" CornerRadius="1.5" Margin="14,0,14,5" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False" />
-                            <Border x:Name="Ring" Margin="-2" CornerRadius="14" BorderThickness="3" BorderBrush="#F2F4F7FB" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-2" CornerRadius="14" BorderThickness="3" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF" /></Trigger>
                             <Trigger Property="Tag" Value="active">
                                 <Setter TargetName="Under" Property="Opacity" Value="1" />
-                                <Setter Property="Foreground" Value="White" />
+                                <Setter Property="Foreground" Value="{DynamicResource TvTabActiveText}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                             <Trigger Property="IsFocused" Value="True">
@@ -548,7 +588,7 @@
                                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                             </Border>
                             <Border x:Name="Bar" Height="4" CornerRadius="2" Margin="18,0,18,7" VerticalAlignment="Bottom" Background="{DynamicResource OnAccentBrush}" Opacity="0" />
-                            <Border x:Name="Ring" Margin="-7" CornerRadius="20" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-7" CornerRadius="20" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource T_8CF4ECE7}" /></Trigger>
@@ -589,7 +629,7 @@
                             <Border x:Name="Bd" CornerRadius="14" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5">
                                 <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False" /><!-- TextBox applies Padding itself -->
                             </Border>
-                            <Border x:Name="Ring" Margin="-7" CornerRadius="20" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-7" CornerRadius="20" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsFocused" Value="True">
@@ -621,7 +661,7 @@
                             <!-- selected: a subtle accent fill and a thin accent edge (plus the check in the card); focus: a thin light outline outside -->
                             <Border x:Name="SelFill" CornerRadius="16" Background="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False" />
                             <Border x:Name="Sel" CornerRadius="16" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False" />
-                            <Border x:Name="Ring" Margin="-7" CornerRadius="22" BorderThickness="3" BorderBrush="White" Opacity="0" IsHitTestVisible="False">
+                            <Border x:Name="Ring" Margin="-7" CornerRadius="22" BorderThickness="3" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False">
                                 <Border.Effect><DropShadowEffect Color="White" BlurRadius="10" ShadowDepth="0" Opacity="0.45" /></Border.Effect>
                             </Border>
                         </Grid>
@@ -716,7 +756,7 @@
                                 <ContentPresenter VerticalAlignment="Center" />
                             </Border>
                             <Border x:Name="Bar" Width="7" HorizontalAlignment="Left" Margin="0,14" CornerRadius="0,4,4,0" Background="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False" />
-                            <Border x:Name="Ring" Margin="-6" CornerRadius="21" BorderThickness="5" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-6" CornerRadius="21" BorderThickness="5" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag" Value="saved">
@@ -778,7 +818,7 @@
                                     Padding="{TemplateBinding Padding}">
                                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                             </Border>
-                            <Border x:Name="Ring" Margin="-6" CornerRadius="19" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-6" CornerRadius="19" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.92" /></Trigger>
@@ -811,7 +851,7 @@
                                     Padding="{TemplateBinding Padding}">
                                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" /><!-- v1.62 Button default Center; list rows stretch -->
                             </Border>
-                            <Border x:Name="Ring" Margin="-6" CornerRadius="19" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-6" CornerRadius="19" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource T_66150F11}" /></Trigger>
@@ -856,7 +896,7 @@
                                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                             </Border>
                             <Border x:Name="Bar" Height="4" CornerRadius="2" Margin="16,0,16,4" VerticalAlignment="Bottom" Background="{DynamicResource AccentBrush}" Opacity="0" />
-                            <Border x:Name="Ring" Margin="-3" CornerRadius="15" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-3" CornerRadius="15" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource T_66150F11}" /></Trigger>
@@ -939,7 +979,7 @@
                                 <ContentPresenter />
                             </Border>
                             <Border x:Name="Edge" CornerRadius="10" BorderBrush="{DynamicResource T_33F2A488}" BorderThickness="1" IsHitTestVisible="False" />
-                            <Border x:Name="Ring" Margin="-5" CornerRadius="15" BorderThickness="5" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-5" CornerRadius="15" BorderThickness="5" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource T_8CF4ECE7}" /></Trigger>
@@ -970,7 +1010,7 @@
                             <Border x:Name="Dim" CornerRadius="9" Background="#000000" Opacity="0" IsHitTestVisible="False" />
                             <Border x:Name="Edge" CornerRadius="9" BorderBrush="#30FFFFFF" BorderThickness="1" IsHitTestVisible="False" />
                             <Border x:Name="Sel" Margin="-3.5" CornerRadius="12" BorderThickness="3.5" BorderBrush="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False" />
-                            <Border x:Name="Ring" Margin="-8" CornerRadius="16" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-8" CornerRadius="16" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource T_8CF4ECE7}" /></Trigger>
@@ -1055,6 +1095,30 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- v1.77 the opened collection's "+ Add games" tile: one plain tile (no caption row), so the visible dashed face, the hit target
+             and the focus outline share the same bounds (TvColNewCard's outline stops above its 70-unit caption row) -->
+        <Style x:Key="TvColAddCard" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <ContentPresenter />
+                            <Border x:Name="Sel" Margin="-5" CornerRadius="13" BorderThickness="2.5" BorderBrush="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-8" CornerRadius="16" BorderThickness="4" BorderBrush="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="AutomationProperties.ItemStatus" Value="selected"><Setter TargetName="Sel" Property="Opacity" Value="0.6" /></Trigger>
+                            <Trigger Property="IsFocused" Value="True">
+                                <Setter TargetName="Ring" Property="Opacity" Value="1" />
+                                <Setter TargetName="Sel" Property="Opacity" Value="0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- v1.50 a screenshot thumbnail (VN Details strip and gallery): focus is one white ring (no accent ring + inner line) -->
         <Style x:Key="TvShotFrame" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -1068,7 +1132,7 @@
                                 <ContentPresenter />
                             </Border>
                             <Border x:Name="Edge" CornerRadius="6" BorderBrush="{DynamicResource T_40F4ECE7}" BorderThickness="1" IsHitTestVisible="False" />
-                            <Border x:Name="Ring" Margin="-6" CornerRadius="11" BorderThickness="4" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-6" CornerRadius="11" BorderThickness="4" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource T_8CF4ECE7}" /></Trigger>
@@ -1104,7 +1168,7 @@
                                 <ContentPresenter />
                             </Border>
                             <Border x:Name="Edge" CornerRadius="10" BorderBrush="{DynamicResource T_33F2A488}" BorderThickness="1" IsHitTestVisible="False" />
-                            <Border x:Name="Ring" Margin="-4" CornerRadius="14" BorderThickness="5" BorderBrush="White" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="Ring" Margin="-4" CornerRadius="14" BorderThickness="5" BorderBrush="{DynamicResource TvRingBrush}" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource T_8CF4ECE7}" /></Trigger>
@@ -3547,8 +3611,8 @@
                             <TextBlock x:Name="TvDetailsSynopsisLabel" Text="Synopsis" FontSize="24" FontWeight="SemiBold" Margin="2,18,0,0" Foreground="{DynamicResource AccentHoverBrush}" Visibility="Collapsed" />
                             <!-- The synopsis: short at rest; Read more grows this host into the room the filmstrip leaves -->
                             <Grid x:Name="TvDetailsReadHost" Margin="2,18,0,0" Height="198" HorizontalAlignment="Left" Width="760">
-                                <ScrollViewer x:Name="TvDetailsScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False">
-                                    <StackPanel x:Name="TvDetailsScrollContent" Margin="0,0,34,24">
+                                <ScrollViewer x:Name="TvDetailsScroll" Margin="-16,0,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False">
+                                    <StackPanel x:Name="TvDetailsScrollContent" Margin="16,0,34,24"><!-- v1.76 16 units for the focus outline of controls at the left edge (Show / Hide thumbnail); the scroll view starts 16 further left, so the text stays put -->
                                         <!-- v1.29: Read more's focus stop (no ring: the scroll indicator and the footer say what the stick does) -->
                                         <Button x:Name="TvDetailsAbout" Tag="dread" Style="{StaticResource TvPlainTarget}" Click="TvDetailsAbout_Click" AutomationProperties.Name="Synopsis (details)">
                                             <TextBlock x:Name="TvDetailsDescription" FontSize="25" LineHeight="38" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap"
@@ -3761,35 +3825,69 @@
 <!-- v1.40 Want to read › Search VNDB: type a title (on-screen keyboard or a physical keyboard); results from VNDB's own title
                      search, each with what tells similar titles apart. A row opens Details (over this page); its second button saves it to
                      Want to read, or opens the saved entry. B: keyboard → field → this page closes (focus back on Search VNDB). -->
-                <Grid x:Name="TvVsPage" Grid.RowSpan="3" Visibility="Collapsed" AutomationProperties.Name="TV Search VNDB"><!-- v1.58 RowSpan 3: the page covers the footer row too (the hints sit on it) -->
-                    <Border Background="#FF0B0809" />
-                    <Grid Margin="72,28,72,108">
+                <!-- v1.75 Search VNDB (reference "TV Search VNDB — grid + preview"): breadcrumb, a large field (Y Keyboard) with the result count,
+                     three sorts and three filters (LB / RB), a poster grid on the left and the focused result's panel on the right. The cards,
+                     chips, empty state and panel content are built in MainWindow.V175Search.cs. -->
+                <Grid x:Name="TvVsPage" Grid.RowSpan="3" Visibility="Collapsed" AutomationProperties.Name="TV Search VNDB">
+                    <Border x:Name="TvVsBack" Background="#FF0B0809" />
+                    <Grid x:Name="TvVsCard" Margin="72,30,72,104">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Want to read  /  Search VNDB" FontSize="24" Foreground="{DynamicResource T_FFEADFD9}" />
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,18,0,0">
-                            <Grid Width="760" Height="64">
-                                <TextBox x:Name="TvVsBox" Style="{StaticResource TvSearch}" Tag="vsbox" FontSize="24" TextChanged="TvVsBox_TextChanged" AutomationProperties.Name="Search VNDB titles" />
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="22" Margin="20,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        <Button x:Name="TvVsCrumb" Tag="vscrumb" Style="{StaticResource TvPlainTarget}" Focusable="False" Cursor="Hand" HorizontalAlignment="Left" Height="50" Click="TvVsCrumb_Click" AutomationProperties.Name="Back to Want to read">
+                            <StackPanel Orientation="Horizontal">
+                                <ContentControl x:Name="TvVsCrumbGlyph" Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <TextBlock Text="Want to read" FontSize="26" VerticalAlignment="Center" Foreground="{DynamicResource T_FFEADFD9}" />
+                                <TextBlock Text="/" FontSize="26" Margin="18,0" VerticalAlignment="Center" Opacity="0.6" Foreground="{DynamicResource T_FFEADFD9}" />
+                                <TextBlock Text="Search VNDB" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource T_FFF8F1EC}" />
+                            </StackPanel>
+                        </Button>
+                        <Grid Grid.Row="1" Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Height="76">
+                                <TextBox x:Name="TvVsBox" Style="{StaticResource TvSearch}" Tag="vsbox" FontSize="30" Padding="70,0,230,0" TextChanged="TvVsBox_TextChanged" AutomationProperties.Name="Search VNDB titles" />
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="26" Margin="26,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
                                            Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" />
-                                <TextBlock x:Name="TvVsHint" Text="Type a title, or paste a VNDB link" FontSize="23" Margin="56,0,0,1" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                                <TextBlock x:Name="TvVsHint" Text="Type a title, or paste a VNDB or Steam link" FontSize="27" Margin="72,0,0,1" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
                                            IsHitTestVisible="False" />
+                                <StackPanel x:Name="TvVsKeyHint" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,26,0" IsHitTestVisible="False">
+                                    <ContentControl x:Name="TvVsKeyGlyph" Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="Keyboard" FontSize="23" VerticalAlignment="Center" Foreground="{DynamicResource T_FFEADFD9}" />
+                                </StackPanel>
                             </Grid>
-                            <Path x:Name="TvVsSpinner" Width="26" Height="26" Margin="24,0,0,0" Stretch="Uniform" Visibility="Collapsed" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.6"
-                                  Data="M 12,2 A 10,10 0 1 1 2,12" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center">
-                                <Path.RenderTransform><RotateTransform x:Name="TvVsSpin" /></Path.RenderTransform>
-                            </Path>
-                            <TextBlock x:Name="TvVsStatus" FontSize="21" Margin="20,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource T_FFEADFD9}" TextTrimming="CharacterEllipsis" MaxWidth="900" />
-                        </StackPanel>
-                        <Button x:Name="TvVsRetry" Grid.Row="2" Tag="vsretry" Style="{StaticResource TvButton}" Click="TvVsRetry_Click" HorizontalAlignment="Left" Height="58" FontSize="21"
-                                Margin="0,22,0,0" Visibility="Collapsed" AutomationProperties.Name="Try the search again" Content="Try again" />
-                        <ScrollViewer x:Name="TvVsScroll" Grid.Row="3" Margin="-22,10,-22,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                            <StackPanel x:Name="TvVsList" Margin="22,18,22,22" AutomationProperties.Name="VNDB results" />
-                        </ScrollViewer>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="28,0,0,0" MinWidth="300">
+                                <Path x:Name="TvVsSpinner" Width="26" Height="26" Margin="0,0,16,0" Stretch="Uniform" Visibility="Collapsed" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.6"
+                                      Data="M 12,2 A 10,10 0 1 1 2,12" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center">
+                                    <Path.RenderTransform><RotateTransform x:Name="TvVsSpin" /></Path.RenderTransform>
+                                </Path>
+                                <TextBlock x:Name="TvVsStatus" FontSize="25" VerticalAlignment="Center" Foreground="{DynamicResource T_FFEADFD9}" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                            </StackPanel>
+                        </Grid>
+                        <WrapPanel x:Name="TvVsChips" Grid.Row="2" Margin="0,18,0,4" AutomationProperties.Name="Sort and filters" />
+                        <Grid Grid.Row="3" Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="TvVsRetry" Tag="vsretry" Style="{StaticResource TvButton}" Click="TvVsRetry_Click" HorizontalAlignment="Left" VerticalAlignment="Top" Height="58" FontSize="21"
+                                    Margin="0,22,0,0" Visibility="Collapsed" AutomationProperties.Name="Try the search again" Content="Try again" Panel.ZIndex="2" />
+                            <ScrollViewer x:Name="TvVsScroll" Margin="-16,0,-16,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                <StackPanel Margin="16,14,16,22">
+                                    <StackPanel x:Name="TvVsEmpty" AutomationProperties.Name="Recent and popular" />
+                                    <WrapPanel x:Name="TvVsGrid" AutomationProperties.Name="VNDB results" />
+                                </StackPanel>
+                            </ScrollViewer>
+                            <Border x:Name="TvVsSide" Grid.Column="1" Width="680" Margin="44,14,0,0" VerticalAlignment="Top" CornerRadius="24" Padding="42,36,42,34" BorderThickness="1.5"
+                                    Background="{DynamicResource MtSurfaceBrush}" BorderBrush="{DynamicResource MtBorderBrush}" AutomationProperties.Name="Selected result">
+                                <StackPanel x:Name="TvVsSideBody" />
+                            </Border>
+                        </Grid>
                     </Grid>
                 </Grid>
                 <Grid x:Name="TvDdPage" Grid.RowSpan="3" Visibility="Collapsed" AutomationProperties.Name="TV Discover details">

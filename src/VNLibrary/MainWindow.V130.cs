@@ -24,14 +24,14 @@ public partial class MainWindow
         // v1.43 avatar first; v1.61.1 Muted Wallpaper: Search, Filters. v1.63 every header button in the order it is drawn: 1.62's list left out
         // Add from Steam (drawn between Search and Filters, so Left / Right jumped over it), Pick / Pick from my library, New collection,
         // Quick actions and Sync from phone
-        foreach (var b in new FrameworkElement[] { TvHeadSearch, TvHeadSteam, TvHeadPick, TvHeadPickLib, TvHeadNew, TvHeadFilters, TvHeadQuick, TvPhoneSyncButton,
+        foreach (var b in new FrameworkElement?[] { TvHeadSearch, TvHeadSteam, TvHeadPick, TvHeadPickLib, TvHeadNew, TvHeadFilters, TvHeadQuick, _v8ShelfBtn, TvPhoneSyncButton,
                                                     TvProfileButton, TvSettingsButton, TvWindowButton, TvDesktopButton })
-            if (b.IsVisible && b.IsEnabled) row.Add(b);
+            if (b is { IsVisible: true, IsEnabled: true }) row.Add(b);
         return row;
     }
 
     /// <summary>Something covers the five pages (a sheet, a viewer, Settings, Details…): the header row isn't reachable.</summary>
-    private bool TvPageCovered => GameMenuOpen || TvVsOpen || SeriesOpen || GsDetailsOpen || ProfileOpen || TvControllerOpen || TvSettingsOpen || TvRefineOpen || TvDdOpen || TvSheetOpen || TvDetailsOpen || ShuffleOpen
+    private bool TvPageCovered => V8DrawerOpen || GameMenuOpen || TvVsOpen || SeriesOpen || GsDetailsOpen || ProfileOpen || TvControllerOpen || TvSettingsOpen || TvRefineOpen || TvDdOpen || TvSheetOpen || TvDetailsOpen || ShuffleOpen
         || NoteOverlay.Visibility == Visibility.Visible || DetailsOverlay.Visibility == Visibility.Visible || DescriptionOverlay.Visibility == Visibility.Visible
         || ViewerOverlay.Visibility == Visibility.Visible || PickerOverlay.Visibility == Visibility.Visible || OwnedWindows.OfType<Window>().Any(w => w.IsVisible);
 
@@ -72,6 +72,7 @@ public partial class MainWindow
                 if (to >= 0 && to != i) { PadNavigator.SetFocus(row[to]); OnTvFocus(row[to]); }
                 break;
             case NavCommand.Down:
+                if (DiscoverOpen && !TvDetailsOpen && V80DiscoverHeaderDown(f)) break; // v1.80 Discover: its toolbar (Refine) or the landing cards, never the rail
                 if (FocusTvToolbarBelow(f)) break; // v1.54 header → toolbar → covers, in the order they are drawn
                 LeaveTvHeader("Down");
                 break;

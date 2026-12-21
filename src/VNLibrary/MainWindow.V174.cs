@@ -47,6 +47,7 @@ public partial class MainWindow
     /// displayed frame (<see cref="Controls.FrameClock"/>); instant without motion.</summary>
     private void SynGlide(double to, double ms)
     {
+        SynUse(TvDdSynScroll, () => _ddReadMore && TvDdOpen);
         var sv = TvDdSynScroll;
         to = Math.Clamp(to, 0, sv.ScrollableHeight);
         if (!Animate || ms <= 0) { SynStop(); sv.ScrollToVerticalOffset(to); return; }
@@ -56,9 +57,24 @@ public partial class MainWindow
 
     /// <summary>v1.74 Up / Down (and their hold repeats): the target moves by <paramref name="delta"/> and the text follows it smoothly, so a
     /// held button scrolls continuously instead of jumping 120 units eight times a second.</summary>
-    private void SynNudge(double delta)
+    private void SynNudge(double delta) { SynUse(TvDdSynScroll, () => _ddReadMore && TvDdOpen); SynNudgeView(delta); }
+
+    /// <summary>v1.74.1 the scroll view the frame clock moves: Discover / Want to read Details (TvDdSynScroll), Library Details' Read more
+    /// (TvDetailsScroll) or Game Shelf's description (its Read more view). Switching views ends the previous motion.</summary>
+    private ScrollViewer? _synView;
+    private Func<bool>? _synAlive;
+    private double _synPx = 1;
+
+    private void SynUse(ScrollViewer sv, Func<bool> alive)
     {
-        var sv = TvDdSynScroll;
+        if (!ReferenceEquals(_synView, sv)) { SynStop(); _synView = sv; }
+        _synAlive = alive;
+    }
+
+    /// <summary>Up / Down on the view chosen by <see cref="SynUse"/>.</summary>
+    private void SynNudgeView(double delta)
+    {
+        var sv = _synView ?? TvDdSynScroll;
         double basis = _synClock?.Running == true ? _synTarget : sv.VerticalOffset;
         _synTarget = Math.Clamp(basis + delta, 0, sv.ScrollableHeight);
         if (!Animate) { SynStop(); sv.ScrollToVerticalOffset(_synTarget); return; }
@@ -69,7 +85,14 @@ public partial class MainWindow
     private void SynStart()
     {
         _synClock ??= new Controls.FrameClock(Dispatcher, SynTick);
-        if (!_synClock.Running) { _synTicks.Clear(); _synStepMs = 0; _synSw.Restart(); }
+        if (!_synClock.Running)
+        {
+            _synTicks.Clear(); _synStepMs = 0; _synSw.Restart();
+            // v1.74.1 device pixels per scroll unit (window DPI × the TV UI scale): offsets are kept on whole device pixels so the text's
+            // glyphs are only moved, never re-rasterized at a new sub-pixel position on every frame
+            try { var sv0 = _synView ?? TvDdSynScroll; var m = sv0.TransformToAncestor(this).Transform(new Point(0, 1)).Y - sv0.TransformToAncestor(this).Transform(new Point(0, 0)).Y; _synPx = Math.Max(0.25, m * VisualTreeHelper.GetDpi(this).DpiScaleY); }
+            catch (InvalidOperationException) { _synPx = 1; }
+        }
         else if (_synEased) _synSw.Restart();
         _synClock.Start();
     }
@@ -90,19 +113,25 @@ public partial class MainWindow
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         _synTicks.Add(dt);
-        var sv = TvDdSynScroll;
-        if (!_ddReadMore || !TvDdOpen) { SynStop(); return; }
+        var sv = _synView ?? TvDdSynScroll;
+        if (_synAlive?.Invoke() == false) { SynStop(); return; }
+        double Px(double y) => Math.Round(y * _synPx) / _synPx; // whole device pixels
         if (_synEased)
         {
             double k = Math.Min(1, _synSw.Elapsed.TotalMilliseconds / _synMs), e = 1 - Math.Pow(1 - k, 3);
-            sv.ScrollToVerticalOffset(_synFrom + (_synTarget - _synFrom) * e);
+            sv.ScrollToVerticalOffset(k >= 1 ? _synTarget : Px(_synFrom + (_synTarget - _synFrom) * e));
             if (k >= 1) SynStop();
         }
         else
         {
             double d = _synTarget - sv.VerticalOffset;
-            if (Math.Abs(d) < 0.5) { sv.ScrollToVerticalOffset(_synTarget); SynStop(); }
-            else sv.ScrollToVerticalOffset(sv.VerticalOffset + d * (1 - Math.Exp(-Math.Clamp(dt, 1, 50) / 55.0)));
+            if (Math.Abs(d) < 0.5 || Math.Abs(d) * _synPx < 1) { sv.ScrollToVerticalOffset(_synTarget); SynStop(); }
+            else
+            {
+                double next = Px(sv.VerticalOffset + d * (1 - Math.Exp(-Math.Clamp(dt, 1, 50) / 55.0)));
+                if (Math.Abs(next - sv.VerticalOffset) < 0.01) next = sv.VerticalOffset + Math.Sign(d) / _synPx; // at least one pixel per frame
+                sv.ScrollToVerticalOffset(next);
+            }
         }
         _synStepMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
     }
@@ -144,6 +173,7 @@ public partial class MainWindow
         var sel = _want;
         double? before = WantCardY(sel);
         foreach (var c in _wantCards) c.ShowMeta = on;
+        V8WantCaptions(); // v1.78 the title line comes with the metadata
         TvWantList.UpdateLayout();
         if (before is double y0 && WantCardY(sel) is double y1 && Math.Abs(y1 - y0) > 0.5)
             TvWantScroll.ScrollToVerticalOffset(Math.Clamp(TvWantScroll.VerticalOffset + (y1 - y0), 0, TvWantScroll.ScrollableHeight));
@@ -164,13 +194,17 @@ public partial class MainWindow
     {
         static string End(string t) { t = t.Replace("\n", "⏎"); return t.Length > 60 ? "…" + t[^60..] : t; }
         var (body, credit) = SynopsisCredit.Split(_ddSynFull);
-        bool readMore = TvDdActions.Children.OfType<Button>().Any(b => b.Tag as string is "ddmore" or "more" && b.IsVisible);
+        bool readMore = TvDdActions.Children.OfType<Button>().Any(b => b.Tag as string is "ddmore" or "more" && b.IsVisible) || _v5ReadRow is { IsVisible: true }; // v1.75 the link row
         string dd = TvDdOpen
             ? $"dd: full {_ddSynFull.Length} chars (body {body.Length}, credit '{credit}'), shown {TvDdSynopsis.Text.Length} ending '{End(TvDdSynopsis.Text)}', cut {_ddSynCut}, Read more button {readMore}, Y offered {DdSynopsisAvailable}, " +
               $"open {_ddReadMore}, text {TvDdSynopsis.ActualWidth:0}x{TvDdSynopsis.ActualHeight:0} in view {TvDdSynScroll.ViewportHeight:0} (extent {TvDdSynScroll.ExtentHeight:0}, offset {TvDdSynScroll.VerticalOffset:0} of {TvDdSynScroll.ScrollableHeight:0})"
             : "dd: closed";
-        string tv = TvDetailsOpen ? $"tv: full {_tvDescFull.Length}, shown ending '{End(TvDetailsDescription.Text)}', Read more {TvDetailsMore.Visibility}, open {_tvReadMore}" : "tv: closed";
-        return $"{dd}; {tv}; focus {PadNavigator.DescribeFocus(this)}";
+        string tv = TvDetailsOpen ? $"tv: full {_tvDescFull.Length}, shown ending '{End(TvDetailsDescription.Text)}', Read more {(_v5LReadRow is { Visibility: Visibility.Visible } ? Visibility.Visible : TvDetailsMore.Visibility)}, open {_tvReadMore}" : "tv: closed";
+        // v1.74.1 the fades (any OpacityMask on the synopsis views) and the Game Shelf description
+        string masks = $"masks dd {(TvDdSynScroll.OpacityMask is null ? "none" : "SET")}, tv {(TvDetailsScroll.OpacityMask is null ? "none" : "SET")}";
+        string tvh = TvDetailsOpen ? $"tv text {TvDetailsDescription.ActualHeight:0} in host {TvDetailsReadHost.ActualHeight:0} (view {TvDetailsScroll.ViewportHeight:0}, offset {TvDetailsScroll.VerticalOffset:0} of {TvDetailsScroll.ScrollableHeight:0}), bar {TvDetailsScrollBar.Visibility}" : "";
+        string gd = GsDetailsOpen && _gdText is not null ? $"gd: full {_gdDescFull.Length}, shown {_gdText.Text.Length} ending '{End(_gdText.Text)}', text {_gdText.ActualHeight:0} of max {_gdText.MaxHeight:0}, cut {GdDescriptionCut()}, read open {GdReadOpen}{(GdReadOpen ? $" offset {_gdReadScroll!.VerticalOffset:0} of {_gdReadScroll.ScrollableHeight:0}" : "")}" : "gd: closed";
+        return $"{dd}; {tv}; {tvh}; {gd}; {masks}; focus {PadNavigator.DescribeFocus(this)}";
     }
 
     /// <summary>v1.74 verification: the setting, the caption lines shown, card heights (all equal?), the selected card's line and the panel's

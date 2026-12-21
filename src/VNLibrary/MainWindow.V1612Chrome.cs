@@ -73,6 +73,7 @@ public partial class MainWindow
         // focus on a header action that just went away: the open page's tab
         if (!covered && PadNavigator.FocusOf(this) is FrameworkElement f && (ReferenceEquals(f, TvHeadSearch) || ReferenceEquals(f, TvHeadFilters) || ReferenceEquals(f, TvHeadNew) || ReferenceEquals(f, TvHeadSteam)) && f.Visibility != Visibility.Visible)
         { var tab = TvTabButton(CurrentTvTab); PadNavigator.SetFocus(tab); OnTvFocus(tab); }
+        V8SyncHeader(page, covered); // v1.78 the shelf label at the right instead of the switcher and icons
         if (slim == _mutedSlimApplied) return;
         _mutedSlimApplied = slim;
         // Settings, the power / ≡ menu and Sync from phone as plain icons beside the avatar, the same focus outline as the tabs
@@ -100,7 +101,7 @@ public partial class MainWindow
         // Want to read: Sort / View in Filters; the search row after Search (or while it filters); no repeated count (the tab has it)
         Vis(TvWantSortButton, !m); Vis(TvWantViewButton, false); // v1.72 Want to read has one layout
         bool ws = !m || _mutedWantSearch || WantFiltering;
-        Vis(TvWantSearchCell, ws); Vis(TvWantVndbSearch, ws);
+        Vis(TvWantSearchCell, ws); Vis(TvWantVndbSearch, true); // v1.75 Search VNDB is always in the toolbar (empty or filtered list, any card)
         if (!ws) Vis(TvWantSearchClear, false); else Vis(TvWantSearchClear, (TvWantSearchBox.Text ?? "").Trim().Length > 0);
         if (m) Vis(TvWantSortCount, false); else if (!m) Dispatcher.BeginInvoke(FitWantToolbar, DispatcherPriority.Loaded);
         // Continue: View in Filters

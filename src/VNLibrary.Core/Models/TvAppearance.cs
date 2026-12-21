@@ -199,4 +199,53 @@ public static class TvAppearance
         static byte S(byte v, double k) => (byte)Math.Clamp(Math.Round(k >= 1 ? v + (255 - v) * (k - 1) : v * k), 0, 255);
         return (S(c.R, k), S(c.G, k), S(c.B, k));
     }
+
+    // ---- v1.80 Light / Dark ----
+
+    /// <summary>v1.80 the colour mode chosen in the Menu drawer (Theme): Dark (every existing look) or Light.</summary>
+    public const string ModeDark = "Dark", ModeLight = "Light";
+
+    /// <summary>v1.80 Light is chosen ("" or anything unknown = Dark, so existing profiles keep their look).</summary>
+    public static bool IsLight(string? colorMode) => string.Equals(colorMode, ModeLight, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The accent Light uses while the TV accent follows the theme: a deep navy (primary actions, underline, status values).</summary>
+    public const string LightAccentHex = "#1E3A64";
+
+    /// <summary>The Light palette (the day reference): pale cool surfaces, navy text.</summary>
+    public static class Day
+    {
+        public const string Page = "#EEF2F7", Surface = "#FBFCFE", Raised = "#FFFFFF", Text = "#141D2E", Secondary = "#4A5468", Border = "#C9D1DE";
+        /// <summary>Controller focus: a dark navy outline, visible over pale surfaces and (with its light halo) over dark pictures.</summary>
+        public const string Focus = "#13203A";
+        /// <summary>The vertical original title (crimson ink, as in the day reference).</summary>
+        public const string Ink = "#9B2335";
+    }
+
+    /// <summary>
+    /// A colour as Light shows it. Only near-neutral colours change (greys, the dark slate / plum / warm surfaces, off-white text,
+    /// translucent white outlines); saturated colours (accents, danger red, OK green, badges) keep theirs, so their meaning stays.
+    /// Dark surfaces and shading become pale cool surfaces (the darkest the deepest page tone, raised ones white), outlines and muted
+    /// text a mid slate grey, light text a dark navy (the brightest the darkest). Alpha is kept: a translucent dark scrim becomes a
+    /// translucent light veil. Pictures are never passed through this.
+    /// </summary>
+    public static (byte A, byte R, byte G, byte B) LightMap(byte a, byte r, byte g, byte b)
+    {
+        int mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
+        double y = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (mx - mn >= 56 && y >= 36) return (a, r, g, b); // saturated: an accent or a semantic colour
+        static byte B8(double v) => (byte)Math.Round(Math.Clamp(v, 0, 255));
+        if (y < 100)
+        {
+            double l = 235 + 20 * Math.Clamp(y / 60.0, 0, 1); // the darkest → the page tone, raised (lighter) → white
+            return (a, B8(l - 6), B8(l - 2), B8(l + 3));
+        }
+        if (y < 200)
+        {
+            double v = 70 + (200 - y) * 0.55; // outlines and secondary text: a mid slate grey (lighter original → darker here)
+            return (a, B8(v - 4), B8(v), B8(v + 10));
+        }
+        double t = 22 + (255 - y) * 0.95; // text: navy, the brightest the darkest
+        return (a, B8(t - 4), B8(t + 1), B8(t + 14));
+    }
+
 }

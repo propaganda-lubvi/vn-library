@@ -25,7 +25,7 @@ public partial class MainWindow
     // ---------- The full Synopsis ----------
 
     /// <summary>Read more is offered (the preview had to be cut), so Y opens the full Synopsis.</summary>
-    private bool DdSynopsisAvailable => TvDdOpen && !_ddReadMore && _ddSynCut && _ddSynFull.Length > 0;
+    private bool DdSynopsisAvailable => TvDdOpen && !_ddReadMore && (_ddSynCut || V6DdTitleCut) && _ddSynFull.Length > 0; // v1.76 or a title cut on the page (the reader shows it whole)
     private FrameworkElement? _ddSynOpener;
 
     /// <summary>The normal Details layout (no synopsis view), without moving focus.</summary>
@@ -33,10 +33,11 @@ public partial class MainWindow
     {
         _ddReadMore = false;
         _ddSynOpener = null;
+        V6DdReader(false); // v1.76
         TvDdShotsCol.Visibility = Visibility.Visible;
         TvDdRailBlock.Visibility = Visibility.Visible;
         TvDdActions.Visibility = Visibility.Visible;
-        TvDdLinks.Visibility = TvDdLinks.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TvDdLinks.Visibility = TvDdLinks.Children.Count > 0 && !(MtLay && !DdExpActive) ? Visibility.Visible : Visibility.Collapsed; // v1.76 the shared layout shows its links on the action row (1.75 showed this row again after Read more: Series twice)
         TvDdSynLabel.Visibility = Visibility.Collapsed;
         TvDdSynStop.Focusable = false;
         TvDdSynScroll.OpacityMask = null;
@@ -60,6 +61,7 @@ public partial class MainWindow
             _ddReadMore = true;
             ApplyDdExperiment(); // v1.67 the full Synopsis uses the stock arrangement
             _ddSynOpener = opener is not null && TvDdPage.IsAncestorOf(opener) ? opener : null;
+            V6DdReader(true); // v1.76 the dedicated reader: compact header, the full text
             TvDdShotsCol.Visibility = Visibility.Collapsed;      // the gallery keeps its tiles and position (shown again on close)
             TvDdRailBlock.Visibility = Visibility.Collapsed;
             TvDdActions.Visibility = Visibility.Collapsed;
@@ -88,6 +90,7 @@ public partial class MainWindow
             LayoutDdBacking();
             Cue(UiCue.Back, "Synopsis closed");
             if (back is { IsVisible: true, Focusable: true } && TvDdPage.IsAncestorOf(back)) PadNavigator.SetFocus(back);
+            else if (MtDdOn) V6RestoreReaderOpener(back); // v1.76 the opener (Read more) is laid out again first
             else if (TvDdActions.Children.OfType<Button>().FirstOrDefault(b => b.Tag as string == "ddmore") is { IsVisible: true } m) PadNavigator.SetFocus(m);
             else FocusDdRail();
             Log.Info($"TV Discover details: synopsis closed ({how}); focus {PadNavigator.DescribeFocus(this)}");
@@ -111,31 +114,18 @@ public partial class MainWindow
     private void UpdateDdSynBar()
     {
         var sv = TvDdSynScroll;
-        bool more = sv.ScrollableHeight - sv.VerticalOffset > 1, above = sv.VerticalOffset > 1;
         double h = Math.Max(1, sv.ViewportHeight);
-        double ft = above ? Math.Min(0.2, 34 / h) : 0, fb = more ? Math.Min(0.25, 52 / h) : 0;
-        // v1.74 one frozen mask per state (top edge, bottom edge, height): 1.32–1.73 made a new brush on every scroll change, so each frame of
-        // a scroll rebuilt the mask's layer
-        if (_synOff.Contains("mask")) sv.OpacityMask = null;
-        else
-        {
-            var key = (above, more, Math.Round(h));
-            if (_synMaskKey != key)
-            {
-                _synMaskKey = key;
-                _synMask = ft == 0 && fb == 0 ? null : Frozen(new LinearGradientBrush(new GradientStopCollection
-                {
-                    new(above ? Colors.Transparent : Colors.Black, 0), new(Colors.Black, ft), new(Colors.Black, 1 - fb), new(more ? Colors.Transparent : Colors.Black, 1),
-                }, new Point(0, 0), new Point(0, 1)));
-            }
-            if (!ReferenceEquals(sv.OpacityMask, _synMask)) sv.OpacityMask = _synMask;
-        }
+        // v1.74.1 no top / bottom text fades: the full synopsis is plain text at normal opacity, clipped cleanly, with the indicator beside
+        // it. (1.74 cached the mask brush per state, but any OpacityMask on the scroll view still re-rendered all of the text through an
+        // off-screen layer on every frame while it moved.)
+        if (sv.OpacityMask is not null) sv.OpacityMask = null;
         bool bar = sv.ScrollableHeight > 1;
-        TvDdSynBar.Visibility = bar ? Visibility.Visible : Visibility.Collapsed;
+        var bv = bar ? Visibility.Visible : Visibility.Collapsed;
+        if (TvDdSynBar.Visibility != bv) TvDdSynBar.Visibility = bv;
         if (!bar) return;
-        TvDdSynBar.Height = h - 4;
+        if (Math.Abs(TvDdSynBar.Height - (h - 4)) > 0.5) TvDdSynBar.Height = h - 4; // set only when it changes: no layout per scroll frame
         double thumb = Math.Max(36, (h - 4) * h / Math.Max(1, sv.ExtentHeight));
-        TvDdSynThumb.Height = thumb;
+        if (Math.Abs(TvDdSynThumb.Height - thumb) > 0.5) TvDdSynThumb.Height = thumb;
         TvDdSynThumbShift.Y = (h - 4 - thumb) * (sv.VerticalOffset / sv.ScrollableHeight);
     }
 
@@ -184,7 +174,8 @@ public partial class MainWindow
         bool series = vn.Relations.Any(r => r.Official && r.Relation is "seq" or "preq" or "alt" or "side" or "par" or "fan" or "ser");
         if (series) TvDdLinks.Children.Insert(0, SeriesButton(vn.Id, vn.Title, "Details"));
         TvDdLinks.Visibility = (links.Count > 0 || series) && !_ddReadMore ? Visibility.Visible : Visibility.Collapsed;
-        if (_ddFocusLink is { } want && TvDdLinks.Children.OfType<Button>().FirstOrDefault(x => (x.DataContext as VndbRelations.Link)?.Id == want) is { } again)
+        V5SyncDdSeries(); // v1.75 Series on the row, the links in More
+        if (_ddFocusLink is { } want && (MtDdOn ? V6DdLinkButton(want) : TvDdLinks.Children.OfType<Button>().FirstOrDefault(x => (x.DataContext as VndbRelations.Link)?.Id == want)) is { } again) // v1.76 the row action
         {
             _ddFocusLink = null;
             Dispatcher.BeginInvoke(() => { PadNavigator.SetFocus(again); QueueTvHints(); }, DispatcherPriority.Loaded);
@@ -201,6 +192,7 @@ public partial class MainWindow
         row.Cover = _dPool.Concat(_ddList).Concat(_ddTrail.SelectMany(t => t.List)).FirstOrDefault(x => x.Result.Vn.Id == l.Id && x.Cover is not null)?.Cover
             ?? (Wishlist.Get(l.Id) is { } saved ? Wishlist.Cover(saved, 460) : null);
         _ddTrail.Push((_ddList, _ddIndex, _ddOrder, _ddWant, cur.Title, l.Id, l.Label));
+        V7SnapshotForLink(); // v1.77 the work's picture and source stay on the back stack too
         _ddList = [row]; _ddIndex = 0; _ddOrder = [0]; _ddWant = false;
         BuildDdRail();
         ShowDd();
@@ -233,16 +225,20 @@ public partial class MainWindow
     private void CloseDdLink(string how)
     {
         if (_ddTrail.Count == 0) return;
+        int depth = _ddTrail.Count;
         var (list, index, order, want, title, linkId, label) = _ddTrail.Pop();
         _ddList = list; _ddIndex = index; _ddOrder = order; _ddWant = want;
         _ddFocusLink = linkId;
         BuildDdRail();
-        ShowDd();
+        ShowDd(); // v1.77 synchronous when the work is already in memory (no loading frame)
+        V7RestoreDdShots(V7TakeSnap(depth)); // and the gallery picture it showed
         Cue(UiCue.Back, "linked work closed");
         Log.Info($"TV Discover details: back to '{title}' ({how})");
         // v1.38 the part was opened from the Series shelf. v1.70 only for that step: B from a Sequel / Previous work opened on a Series
         // part (e.g. FLOWERS été → automne) returned to the shelf instead of été, so focus never came back to Sequel
         if (label == "Series part" && ReturnToSeries(how)) { _ddFocusLink = null; return; }
+        // v1.77 focus on the opener in the first frame: the row is already fitted by ShowDd, so no rail-then-restore detour
+        if (V7FocusLinkNow(linkId)) { _ddFocusLink = null; return; }
         Dispatcher.BeginInvoke(() => { if (_ddFocusLink is not null) FocusDdRail(); }, DispatcherPriority.Loaded);
         RestoreDdLinkFocus(linkId, 8);
     }
@@ -257,11 +253,13 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(() =>
         {
             if (!TvDdOpen || _ddReadMore) return;
-            var b = TvDdLinks.Children.OfType<Button>().FirstOrDefault(x => (x.DataContext as VndbRelations.Link)?.Id == linkId && x.IsVisible);
+            // v1.76 the shared layout: the row action that opened it (Sequel · …); More when it moved into More
+            var b = MtDdOn ? V6DdLinkButton(linkId) is { } rb && rb.Visibility != Visibility.Visible && _v6DdHidden.Contains(rb) ? null : V6DdLinkButton(linkId) : TvDdLinks.Children.OfType<Button>().FirstOrDefault(x => (x.DataContext as VndbRelations.Link)?.Id == linkId && x.IsVisible);
             var f = PadNavigator.FocusOf(this) as FrameworkElement;
             if (b is null)
             {
-                if (tries > 0) { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; t.Tick += (_, _) => { t.Stop(); RestoreDdLinkFocus(linkId, tries - 1); }; t.Start(); }
+                if (MtDdOn && V6DdLinkButton(linkId) is { } hid && _v6DdHidden.Contains(hid)) { RefocusDdAction("ddmtmore"); return; }
+            if (tries > 0) { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; t.Tick += (_, _) => { t.Stop(); RestoreDdLinkFocus(linkId, tries - 1); }; t.Start(); }
                 return;
             }
             if (ReferenceEquals(f, b)) return;

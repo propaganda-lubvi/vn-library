@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -87,8 +87,7 @@ public partial class MainWindow
         menu.Items.Add(MenuEntry("", "Exit VN Library", "Exit: Exit VN Library", () =>
         {
             exiting = true;
-            Log.Info($"Window menu: exit confirmed ({how})");
-            Dispatcher.BeginInvoke(Close, DispatcherPriority.ApplicationIdle);
+            ExitConfirmed(how);
         }));
         menu.Closed += (_, _) => Dispatcher.BeginInvoke(() =>
         {
@@ -99,6 +98,13 @@ public partial class MainWindow
         menu.IsOpen = true;
         Dispatcher.BeginInvoke(() => PadNavigator.FocusMenuItem(cancel), DispatcherPriority.Loaded); // Cancel first, also with the mouse
         Log.Info("Window menu: asking to confirm exit (Cancel focused)");
+    }
+
+    /// <summary>The confirmed exit (the Window menu's popup and v1.79 the Menu drawer's confirmation).</summary>
+    private void ExitConfirmed(string how)
+    {
+        Log.Info($"Window menu: exit confirmed ({how})");
+        Dispatcher.BeginInvoke(Close, DispatcherPriority.ApplicationIdle);
     }
 
     private void MinimizeFromMenu(string how)

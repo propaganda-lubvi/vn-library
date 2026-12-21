@@ -49,8 +49,10 @@ public partial class MainWindow
         TvDetailsPoster.MaxWidth = pw;
         TvDetailsPoster.MaxHeight = ph * 1.08;
         TvDetailsHead.Margin = new Thickness(0, 0, -DetailsPoster.LibraryExtraWidth(layoutH), 0);
-        TvDetailsTop.Width = _tvGallery ? 640 : 820;
-        TvDetailsReadHost.Width = _tvGallery ? 600 : 760;
+        // v1.77 the Library Details column is 780 (v1.75: room for one action row); the gallery is measured after the gutter
+        bool sharedLib = _tvGallery && V5LibOn;
+        TvDetailsTop.Width = _tvGallery ? (sharedLib ? V7LibColMax : 640) : 820;
+        TvDetailsReadHost.Width = _tvGallery ? (sharedLib ? V7LibColMax - 40 : 600) : 760;
         TvDetailsTitle.FontSize = _tvGallery ? 60 : 64;
         TvDetailsLastLine.Visibility = _tvGallery ? Visibility.Visible : Visibility.Collapsed;
         TvDetailsArtFrame.Opacity = _tvGallery ? 0.5 : 1; // the gallery's pictures stand out from the backdrop
@@ -59,7 +61,7 @@ public partial class MainWindow
         ShowTvDetailsLayoutParts();
         LayoutTvGallery();
         UpdateTvShotTabGlyphs(); // v1.33
-        if (!_galHooked) { _galHooked = true; TvDetails.SizeChanged += (_, _) => { if (TvDetailsOpen && _tvGallery) LayoutTvGallery(); }; }
+        if (!_galHooked) { _galHooked = true; TvDetails.SizeChanged += (_, _) => { if (TvDetailsOpen && _tvGallery) V7LayoutLib("resize", refit: true); }; }
 
         static void Move(FrameworkElement el, Panel to, int index)
         {
@@ -77,23 +79,29 @@ public partial class MainWindow
         if (_tvGallery) TvDetailsMinor.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>The gallery takes the room right of the text column; the preview gets what the tabs, count and strip leave.</summary>
+    /// <summary>The gallery takes the room right of the text column and the gutter (v1.77: a real gutter, measured from the column's
+    /// actual right edge; at tight sizes the gallery is smaller rather than touching the text).</summary>
     private void LayoutTvGallery()
     {
         if (!_tvGallery) return;
         double w = TvDetails.ActualWidth;
         if (w <= 0) return;
-        TvGallery.Width = Math.Max(560, w - TvDetailsTop.Width - 20 - 56);
+        double left = !double.IsNaN(TvDetailsTop.Width) && TvDetailsTop.Width > 0 ? TvDetailsTop.Width : TvDetailsTop.ActualWidth;
+        if (left <= 0) left = V5LibOn ? V7LibColMax : 640;
+        double g = w - V7ColumnOffset - left - V7Gutter;
+        TvGallery.Width = Math.Max(320, g);
         // the preview's border hugs the picture (natural aspect ratio; portrait pictures stay whole)
         TvGalleryPreview.MaxWidth = TvGallery.Width;
     }
 
-    /// <summary>Read more in Gallery View: the text column widens over the gallery's room for a comfortable line (and back).</summary>
+    /// <summary>Read more in Gallery View: the reader has its own, wider text host; the Details column constraints are restored
+    /// (and everything measured again) before the returning frame (v1.77).</summary>
     private void WidenTvReadColumn(bool open)
     {
         if (!_tvGallery) return;
-        TvDetailsTop.Width = open ? 1100 : 640;
-        TvDetailsReadHost.Width = open ? 1040 : 600;
+        if (TvDetailsOpen) { V7LayoutLib(open ? "reader" : "reader closed", refit: !open); return; }
+        TvDetailsTop.Width = open ? 1100 : V5LibOn ? V7LibColMax : 640;
+        TvDetailsReadHost.Width = open ? 1040 : V5LibOn ? V7LibColMax - 40 : 600;
     }
 
     /// <summary>Status · "24 h 18 min total" in the info line and "Last played yesterday" under it.</summary>
@@ -101,7 +109,8 @@ public partial class MainWindow
     {
         TvDetailsPlayInfo.Text = PlayTimeText.Total(vm.EffectivePlaySeconds) ?? "Not played yet";
         TvDetailsLastLine.Text = PlayTimeText.LastPlayed(vm.EffectiveLastPlayedUtc, DateTime.UtcNow) ?? "";
-        TvDetailsLastLine.Visibility = TvDetailsLastLine.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // v1.81 the shared layout says it once (the line under the title and Last session); this older line came back after a play-time update
+        TvDetailsLastLine.Visibility = TvDetailsLastLine.Text.Length > 0 && !V5LibOn ? Visibility.Visible : Visibility.Collapsed;
         System.Windows.Automation.AutomationProperties.SetName(TvDetailsPlayRow, $"Play information: {TvDetailsPlayInfo.Text}. {TvDetailsLastLine.Text}");
     }
 
@@ -129,6 +138,7 @@ public partial class MainWindow
         _galPos[_tvShotSource] = index; // v1.33 this source's place, for LB / RB and the tabs
         TvGalleryStripHost.Visibility = Visibility.Visible;
         TvGalleryCount.Text = $"{index + 1} / {n}";
+        Dispatcher.BeginInvoke(V5LibGalleryNow, System.Windows.Threading.DispatcherPriority.Loaded); // v1.75 LT / RT beside the count
         System.Windows.Automation.AutomationProperties.SetName(TvGalleryCount, $"Screenshot {index + 1} of {n}");
         // v1.71 only a full picture ends here: a stand-in (the strip's small thumbnail) left by a load that was superseded stays as the large
         // preview in 1.70 when the same frame was selected again

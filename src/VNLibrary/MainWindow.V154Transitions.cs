@@ -66,7 +66,9 @@ public partial class MainWindow
             back.RenderTransform = Transform.Identity;
             _tvArtFinish = null;
         }
-        if (!Animate || DebugNoFx("art") || (kind == RotationEffect.Instant && setEffect is not null))
+        bool cut = setEffect is null && TakeTvPageCut(); // v1.74.1 a page switch: the new page's scene at once (no crossfade over the previous page's picture)
+        if (cut) what = $"page switch: {_tvPageCutWhy}";
+        if (cut || !Animate || DebugNoFx("art") || (kind == RotationEffect.Instant && setEffect is not null))
         {
             Done();
             Log.Info($"TV scene: '{title}' ({what}{(Animate ? "" : ", motion off")}) at once");

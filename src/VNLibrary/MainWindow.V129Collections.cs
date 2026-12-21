@@ -73,6 +73,7 @@ public partial class MainWindow
 
     private void TvColNew_Click(object sender, RoutedEventArgs e)
     {
+        if (_tv) { OpenCnPanel(sender as FrameworkElement, "+ New"); return; } // v1.75 the built-in New collection panel (no desktop dialog)
         var before = _vm.Collections.Items.Select(c => c.Id).ToHashSet();
         NewCollection(null);
         var made = _vm.Collections.Items.FirstOrDefault(c => !before.Contains(c.Id));

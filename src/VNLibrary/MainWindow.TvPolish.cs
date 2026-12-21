@@ -105,10 +105,10 @@ public partial class MainWindow
     /// <summary>Xbox-style prompt: a round, coloured A/B/X/Y badge, or a compact bumper for LB/RB.</summary>
     private static FrameworkElement PadGlyph(string button, double scale = 1)
     {
-        if (button is "LB" or "RB")
+        if (button is "LB" or "RB" or "LT" or "RT")
         {
-            // A bumper: wide, flat, rounded more on the outer top corner (like the shoulder button itself).
-            var r = button == "LB" ? new CornerRadius(13, 6, 5, 5) : new CornerRadius(6, 13, 5, 5);
+            // A bumper: wide, flat, rounded more on the outer top corner (like the shoulder button itself). v1.75 a trigger: rounded on top.
+            var r = button switch { "LB" => new CornerRadius(13, 6, 5, 5), "RB" => new CornerRadius(6, 13, 5, 5), _ => new CornerRadius(12, 12, 5, 5) };
             return new Border
             {
                 Width = 46 * scale, Height = 28 * scale, CornerRadius = r, Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x34, 0x36)),
@@ -136,6 +136,17 @@ public partial class MainWindow
             };
             cap.Children.Add(arrows);
             return cap;
+        }
+        if (button == "⧉")
+        {
+            // v1.77 the View button: a small dark round button with two overlapping windows, like on the controller
+            return new Border
+            {
+                Width = 36 * scale, Height = 36 * scale, CornerRadius = new CornerRadius(18 * scale), Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x34, 0x36)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0xA0, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1.5),
+                Child = new TextBlock { Text = "⧉", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 16 * scale, Foreground = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1 * scale, 0, 0) },
+            };
         }
         if (button == "≡")
         {
@@ -242,6 +253,8 @@ public partial class MainWindow
             Add("A", "Enter", f is Button fb && _bgPvFrameButtons?.IsAncestorOf(fb) == true ? System.Windows.Automation.AutomationProperties.GetName(fb) : "Done", () => HandleBgPreviewPad(NavCommand.Accept));
             Add("B", "Esc", "Cancel", () => HandleBgPreviewPad(NavCommand.Back));
         }
+        else if (AgOpen && !TvSheetOpen && !OskOpen) AgHints(Add); // v1.76 Add games drawer
+        else if (CnOpen && !TvSheetOpen && !OskOpen) CnHints(Add); // v1.75 New collection panel
         else if (PanelOpen && !TvSheetOpen && !OskOpen && _panel is { } pnl) // v1.62 Add from Steam / Quick Search
         {
             Add("A", "Enter", PanelHintAccept(), () => PanelPad(NavCommand.Accept));
@@ -461,6 +474,7 @@ public partial class MainWindow
                 _ when ReferenceEquals(f, TvDesktopButton) => "Desktop Mode",
                 "headsearch" => "Search", // v1.61.1 Muted Wallpaper
                 "headfilters" => "Filters",
+                "v8shelf" => "Open Menu", // v1.78 the shelf label
                 "window" => "Window menu",
                 "profile" => "My Profile", // v1.43
                 "phonesync" or "gssync" => _gsSyncRunning ? null : "Sync from phone", // v1.46
@@ -499,7 +513,7 @@ public partial class MainWindow
             else Add("", "Esc", back, () => TvBack(f, f is not null && TvRoot.IsAncestorOf(f) && f.IsVisible)); // v1.43 Esc = B (never leaves TV Mode)
             if (!pad && onGame && tag == "cover") Add("", "Ctrl+F", "Search", FocusTvSearch);
             // v1.20: minimize or exit with the controller alone (Menu ≡ opens the Window menu from anywhere).
-            if (pad && tag != "window") Add("≡", "", "Minimize / Exit", () => OpenWindowMenu(null, "footer"));
+            if (pad && tag != "window") { if (V8MenuWanted) Add("≡", "", "Menu", () => OpenLauncherMenu(null, "footer")); else Add("≡", "", "Minimize / Exit", () => OpenWindowMenu(null, "footer")); } // v1.78 the Menu drawer
         }
 
         // v1.32 Settings shows its hints inside its own surface (the page covers the footer row)
@@ -513,6 +527,7 @@ public partial class MainWindow
         if (_minChromeApplied || _minLeaving) TvFooter.Visibility = Visibility.Collapsed;
         else if (_wallFooterCompact && TvFooter.Visibility == Visibility.Visible && !ControlGuide) TvFooter.Visibility = Visibility.Hidden; // v1.58.1 Wallpaper view: no hints bar (shortcuts unchanged; strip and caption sit lower) // v1.61.2 unless the control guide is on
         ApplyControlGuide(); // v1.61.2 off by default
+        V8SyncFoot(); // v1.78 Discover / Want to read: the page footer
         SyncWallStatus(); // v1.58.1 the latest status as a compact pill while the hints bar is hidden
         TvHints.Children.Clear(); TvSetHints.Children.Clear(); _bgHints?.Children.Clear();
         foreach (var h in hints)
@@ -828,7 +843,8 @@ public partial class MainWindow
     private void FillTvDetailsText(EntryViewModel vm)
     {
         TvDetailsStatus.Text = vm.HasStatus ? vm.StatusText : "No status";
-        TvDetailsEdition.Text = vm.DetailsEditionText;
+        TvDetailsEdition.Text = V5LibOn ? vm.DetailsEditionLineBesidePill : vm.DetailsEditionText; // v1.80 no "Steam" line over the "on Steam" pill
+        if (V5LibOn) TvDetailsEdition.Visibility = TvDetailsEdition.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         TvDetailsPlayInfo.Text = vm.PlayInfoText ?? "Not played yet";
         if (_tvGallery) FillTvGalleryInfo(vm); // v1.32 Gallery View: total beside the status, last played on its own line
         System.Windows.Automation.AutomationProperties.SetName(TvDetailsPlayRow, $"Play information: {TvDetailsPlayInfo.Text}");
@@ -869,6 +885,7 @@ public partial class MainWindow
         System.Windows.Automation.AutomationProperties.SetName(TvShotTabMine, $"My screenshots, {mine} (details)");
         _tvSyncingShotTabs = true;
         TvShotTabVndb.IsChecked = _tvShotSource == ShotSource.Vndb;
+        V5LibGallery(vndb, mine, art); // v1.75 empty sources have no tab
         TvShotTabMine.IsChecked = _tvShotSource == ShotSource.Mine;
         TvMyArtTab.IsChecked = _tvShotSource == ShotSource.Art;
         _tvSyncingShotTabs = false;

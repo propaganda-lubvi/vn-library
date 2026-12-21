@@ -56,6 +56,10 @@ public sealed record VndbVn(
     /// <summary>v1.18: average play time from VNDB users' votes, in minutes, and how many votes it is based on.</summary>
     public int? LengthMinutes { get; init; }
     public int LengthVotes { get; init; }
+    /// <summary>v1.75 VNDB's rating (10–100) and vote count, and the developers' names (the shared Details facts).</summary>
+    public double? Rating { get; init; }
+    public int VoteCount { get; init; }
+    public IReadOnlyList<string> Developers { get; init; } = [];
     public IReadOnlyList<VndbTag> Tags { get; init; } = [];
     /// <summary>v1.32 VNDB's relations of this work, as VNDB states them from this work's side (see <see cref="VndbRelations"/>).</summary>
     public IReadOnlyList<VndbRelation> Relations { get; init; } = [];

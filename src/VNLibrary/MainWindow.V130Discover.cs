@@ -809,6 +809,7 @@ public partial class MainWindow
         // v1.34 the rail holds every suggestion once: the selected card's place is always its real position
         int at = Math.Clamp(_dFocus, 0, n - 1) + 1;
         TvDiscoverStripCount.Text = $"{at} / {n}";
+        if (V8DiscoverOn) TvDiscoverStripCountPill.Visibility = Visibility.Collapsed; // v1.78 the position is in the page footer
         System.Windows.Automation.AutomationProperties.SetName(TvDiscoverStripCount, $"Suggestion {at} of {n}");
     }
 }

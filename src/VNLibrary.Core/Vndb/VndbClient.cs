@@ -22,7 +22,7 @@ public sealed class VndbException(VndbErrorKind kind, string message, TimeSpan? 
 public sealed class VndbClient : IDisposable
 {
     public const string DefaultEndpoint = "https://api.vndb.org/kana/";
-    private const string VnFields = "id,title,alttitle,released,languages,description,image.url,image.dims,image.sexual,image.violence,screenshots.url,screenshots.dims,screenshots.sexual,screenshots.violence,screenshots.thumbnail,screenshots.release.id,length,length_minutes,length_votes,tags.name,tags.rating,tags.spoiler,tags.category,tags.lie," +
+    private const string VnFields = "id,title,alttitle,released,languages,description,image.url,image.dims,image.sexual,image.violence,screenshots.url,screenshots.dims,screenshots.sexual,screenshots.violence,screenshots.thumbnail,screenshots.release.id,length,length_minutes,length_votes,tags.name,tags.rating,tags.spoiler,tags.category,tags.lie,rating,votecount,developers.name," +
         "relations.id,relations.title,relations.released,relations.relation,relations.relation_official"; // v1.32 Previous work / Sequel links
     private const string ReleaseFields = "id,title,alttitle,released,languages.lang,languages.mtl,platforms,extlinks.name,extlinks.id,vns.id,vns.title,vns.rtype,patch,official,freeware,minage";
 
@@ -108,6 +108,10 @@ public sealed class VndbClient : IDisposable
         var res = await QueryAsync("vn", filter, "id,title,alttitle,released,languages,image.url,image.dims,image.sexual,image.violence", 15, ct, sort: filter[0]!.GetValue<string>() == "search" ? "searchrank" : null);
         return res.Select(ParseVn).ToList();
     }
+
+    /// <summary>v1.75 releases whose title matches a query (VNDB's release title search), for verified edition matches.</summary>
+    public async Task<List<VndbRelease>> SearchReleasesAsync(string query, int results, CancellationToken ct = default) =>
+        (await QueryAsync("release", new JsonArray("search", "=", query.Trim()), ReleaseFields, Math.Clamp(results, 1, 50), ct, sort: "searchrank")).Select(ParseRelease).ToList();
 
     public async Task<VndbVn?> GetVnAsync(string id, CancellationToken ct = default) =>
         (await QueryAsync("vn", new JsonArray("id", "=", id), VnFields, 1, ct)).Select(ParseVn).FirstOrDefault();
@@ -288,6 +292,9 @@ public sealed class VndbClient : IDisposable
         LengthCategory = Int(n["length"]),
         LengthMinutes = Int(n["length_minutes"]),
         LengthVotes = Int(n["length_votes"]) ?? 0,
+        Rating = n["rating"] is JsonValue vr && vr.TryGetValue<double>(out var vrr) ? vrr : null, // v1.75 the shared Details facts
+        VoteCount = Int(n["votecount"]) ?? 0,
+        Developers = (n["developers"] as JsonArray)?.OfType<JsonObject>().Select(d => Str(d["name"]) ?? "").Where(d => d.Length > 0).ToList() ?? new List<string>(),
         Tags = (n["tags"] as JsonArray)?.OfType<JsonObject>()
             .Select(t => new VndbTag(Str(t["name"]) ?? "", Num(t["rating"]), (int)Num(t["spoiler"]), Str(t["category"]) ?? "", Bool(t["lie"]) ?? false))
             .Where(t => t.Name.Length > 0).ToList() ?? new List<VndbTag>(),

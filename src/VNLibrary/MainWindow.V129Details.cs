@@ -37,8 +37,12 @@ public partial class MainWindow
 
     // ---------- Open / close ----------
 
-    private void OpenTvDetails(EntryViewModel vm, string part, string how)
+    private void OpenTvDetails(EntryViewModel vm, string part, string how, bool swap = false)
     {
+        // v1.81.1 LB / RB inside Details (swap): the next title takes over in place. Until 1.81.0 a step closed Details first (no
+        // animation: the Library page, its wallpaper strip / carousel and the tab header were restored and drawn) and then replayed the
+        // whole entrance (backdrop 0 → 1 while that page faded out), so the Library showed through for ~100 ms each way.
+        if (swap && TvDetailsOpen && !_tvDetailsClosing && !GamesActive) { SwapTvDetails(vm, part, how); return; }
         if (GamesActive && _tv) { OpenGsDetailsForEntry(vm, PadNavigator.FocusOf(this) as FrameworkElement, how); return; } // v1.45 Game Shelf Details
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Cue(UiCue.Confirm, $"Details opened ({how})"); // v1.28
@@ -65,6 +69,7 @@ public partial class MainWindow
         WatchTvDetails(vm);
         FillTvDetailsText(vm);
         MtApplyDetails(vm); // v1.69 muted TEST
+        V81DetBgFor(vm); // v1.81 the first screenshot, blurred, behind the page
         RefreshSaves(vm, "TV Details opened"); // v1.23 Phase 5A
         _tvDescFull = TvDetailsDescription.Text = vm.HasDescription ? vm.Description : "No description yet.";
         TvDetailsDescription.FontStyle = vm.HasDescription ? FontStyles.Normal : FontStyles.Italic;
@@ -142,6 +147,60 @@ public partial class MainWindow
     }
 
     private bool _tvDetailsClosing;
+
+    /// <summary>v1.81.1 Details shows another title without leaving: the page under it stays hidden, the header stays "… / Details",
+    /// the backdrop stays opaque; the text, counter and actions change in one frame and the pictures follow as they load (the
+    /// art keeps the theme tint meanwhile, the blurred background its previous picture until the new one is decoded).</summary>
+    private void SwapTvDetails(EntryViewModel vm, string part, string how)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Cue(UiCue.Navigate, $"Details title ({how})");
+        // an entrance still running ends where it was going (the page underneath hidden, Details fully in)
+        ClearDetailsAnimations();
+        TvDetailsBackdrop.Opacity = 1;
+        var under = TvDetailsUnderlay(_tvDetailsFrom?.Page ?? _tvPage);
+        foreach (var u in under) { u.BeginAnimation(OpacityProperty, null); u.Opacity = 0; }
+        SettleTvDetails(under);
+        _tvDetailsSettleAt = Environment.TickCount64;
+        ++_tvShotsVersion;
+        int v = ++_tvDetailsVersion;
+        UpdateTvDetailsSeries(vm);
+        LoadStoreFor(vm, "Details title changed");
+        UpdateTvDetailsSteam(vm);
+        RequestDetailsSteamMedia(vm);
+        UpdateMyArtCounts(vm);
+        var page = _tvDetailsFrom?.Page ?? _tvPage;
+        _tvDetailsFrom = (vm.Id, part, page);
+        _tvDetailsLastAction = _tvDetailsLastMinor = null;
+        _tvReadMore = false;
+        _tvReadOpener = null;
+        if (!ReferenceEquals(_vm.Selected, vm)) _vm.Selected = vm;
+        TvDetails.DataContext = vm;
+        TvDetailsPosterImage.Source = vm.Cover;
+        WatchTvDetails(vm);
+        FillTvDetailsText(vm);
+        MtApplyDetails(vm);
+        V81DetBgFor(vm);
+        RefreshSaves(vm, "TV Details title changed");
+        _tvDescFull = TvDetailsDescription.Text = vm.HasDescription ? vm.Description : "No description yet.";
+        TvDetailsDescription.FontStyle = vm.HasDescription ? FontStyles.Normal : FontStyles.Italic;
+        ResetReadMoreVisuals();
+        TvDetailsWide.Visibility = TvDetailsCoverHost.Visibility = Visibility.Collapsed;
+        TvDetailsWide.Source = null; TvDetailsCover.Source = null;
+        if (_tvDetailsUnder is not null) _tvDetailsUnder.Source = null; _tvDetailsArtAspect = null;
+        TvDetailsArtTint.Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x16, 0x19));
+        PrepareTvShots(vm);
+        LoadTvDetailsArt(vm, v);
+        LoadTvShots(vm, _tvShotSource);
+        TvDetailsScroll.ScrollToTop();
+        ShowTvDetailsCrumb(true); // the counter ("Title 6 of 7") and the breadcrumb for this title; the tabs stay hidden
+        TvRoot.UpdateLayout();
+        LayoutTvDetailsBackdrop();
+        FitTvAbout();
+        PadNavigator.SetFocus(TvDetailsPlay);
+        QueueTvHints();
+        Log.Info($"TV Mode: details swapped to '{vm}' in place ({how}); UI work {sw.Elapsed.TotalMilliseconds:0} ms; under {string.Join(",", under.Select(u => u.Visibility))}; tabs {TvTabs.Visibility}");
+    }
 
     /// <summary>
     /// v1.38.2 the Details slide's frame pacing. Measured on the LG TV (4K 120 Hz) and the 1080p 144 Hz monitor: the render thread
@@ -246,6 +305,7 @@ public partial class MainWindow
         var under = TvDetailsUnderlay(page);
         _tvDetailsClosing = true;
         ShowTvDetailsCrumb(false); // the tabs are back at once (the page is coming back)
+        V81DetailsClosing(how); // v1.81 the title position bar is not part of the faded column: gone with the first frame
         MinCoverLeaving("Details"); // v1.58.1 over Minimal: no tabs, toolbar or hints bar during the exit animation
         bool finished = false;
         void Finish()
@@ -338,6 +398,7 @@ public partial class MainWindow
         TvTabs.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         TvDetailsCrumb.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         TvDetailsCrumb.Text = _detailsFromProfile ? "My Profile  /  Details" : $"{TvTabName(CurrentTvTab)}  /  Details"; // v1.44.1
+        if (show && V5LibOn && TvDetails.DataContext is ViewModels.EntryViewModel cvm) V5UpdateLibTop(cvm); // v1.75 "(B) Library", the shared breadcrumb style
     }
 
     // ---------- Backdrop ----------
@@ -461,6 +522,7 @@ public partial class MainWindow
     private void FitTvAbout()
     {
         if (!TvDetailsOpen) return;
+        if (V5LibOn && _tvGallery) V7LayoutLib(_tvReadMore ? "reader" : "open", refit: !_tvReadMore); // v1.77 column, gutter, gallery, refit
         double lh = TvDetailsDescription.LineHeight;
         double width = Math.Max(200, TvDetailsReadHost.Width - TvDetailsScrollContent.Margin.Right);
         if (TvDetailsDescription.Text != _tvDescFull) TvDetailsDescription.Text = _tvDescFull;
@@ -483,6 +545,7 @@ public partial class MainWindow
         // 1.70 left it out, so a long title pushed Play, ⋯, Read more and their focus rings below the page. The action row keeps room for
         // its whole focus outline (FocusReserve) under its last button.
         MtCompactDetailRows(false);
+        if (V5LibOn && _v5LReadRow is not null) _v5LReadRow.Visibility = Visibility.Visible; // v1.75 measured with the Read more link's row (kept when cut)
         TvRoot.UpdateLayout();
         double Room() => TvDetails.ActualHeight - TvDetailsShotsSection.ActualHeight - top - TvDetailsActionsHost.ActualHeight - TvDetailsActionsHost.Margin.Top - BetweenSynopsisAndActions() - DetailsFocusReserve;
         double room = Room();
@@ -500,6 +563,7 @@ public partial class MainWindow
         // v1.71 Gallery View may show no preview line at all (Read more then holds the whole synopsis): the actions always stay on the page
         int lines = _tvGallery ? Math.Clamp((int)Math.Floor((room - lh) / lh), 0, 9) : Math.Clamp((int)Math.Floor(room / lh), 1, 6);
         if (_tvGallery && lines < 2 && room >= 2 * lh) lines = Math.Clamp((int)Math.Floor(room / lh), 0, 2); // the air line gives way first
+        if (V5LibOn) lines = Math.Min(Math.Clamp((int)Math.Floor(room / lh), 0, 9), 4); // v1.75 a short preview (about four lines); Read more for the rest
         bool hidden = total > lines;
         int shown = Math.Min(lines, total);
         if (hidden && shown == 0) TvDetailsDescription.Text = "";
@@ -515,6 +579,7 @@ public partial class MainWindow
         TvDetailsReadHost.Height = shown == 0 ? 0 : shown * lh + 2;
         bool saves = TvSaveSection.Visibility == Visibility.Visible;
         TvDetailsMore.Visibility = hidden || saves ? Visibility.Visible : Visibility.Collapsed;
+        if (V5LibOn && _v5LReadRow is not null) { _v5LReadRow.Visibility = TvDetailsMore.Visibility; _v5LReadGlyph!.Content = _tvPadPrompts ? PadGlyph("Y", 0.8) : null; TvDetailsMore.Visibility = Visibility.Collapsed; } // v1.75 the link under the synopsis
         UpdateTvReadMask();
         Log.Info($"TV Mode: synopsis shows {shown} of {total} lines at rest ({(hidden ? "Read more" : saves ? "Read more: newest save" : "complete")}; room {room:0}{(_mtRowsCompact ? ", compact rows" : "")})");
         Dispatcher.BeginInvoke(LogDetailsActionsFit, System.Windows.Threading.DispatcherPriority.Loaded);
@@ -560,7 +625,7 @@ public partial class MainWindow
 
     private void ResetReadMoreVisuals()
     {
-        TvDetailsInfo.Visibility = Visibility.Visible;
+        TvDetailsInfo.Visibility = V5LibOn ? Visibility.Collapsed : Visibility.Visible; // v1.75 the record is shown once (in the facts block)
         TvDetailsSynopsisLabel.Visibility = Visibility.Collapsed;
         TvDetailsActionsHost.Visibility = Visibility.Visible;
         TvDetailsActionsHost.BeginAnimation(OpacityProperty, null); TvDetailsActionsHost.Opacity = 1;
@@ -576,7 +641,7 @@ public partial class MainWindow
     /// <summary>v1.32 where focus goes when the full Synopsis closes: the control that opened it (Read more, or what had focus at Y).</summary>
     private FrameworkElement? _tvReadOpener;
     /// <summary>v1.32 Read more is offered (the synopsis is cut, or a newest save is listed), so Y opens the full Synopsis.</summary>
-    private bool TvSynopsisAvailable => TvDetailsOpen && !_tvReadMore && TvDetailsMore.Visibility == Visibility.Visible;
+    private bool TvSynopsisAvailable => TvDetailsOpen && !_tvReadMore && (TvDetailsMore.Visibility == Visibility.Visible || _v5LReadRow is { Visibility: Visibility.Visible }); // v1.75 the Read more link
 
     /// <summary>A on the expanded synopsis: nothing to do (it is a reading position; B closes it).</summary>
     private void TvDetailsAbout_Click(object sender, RoutedEventArgs e) { }
@@ -599,6 +664,7 @@ public partial class MainWindow
             WidenTvReadColumn(true); // v1.32 Gallery View: the synopsis takes the gallery's room too
             Cue(UiCue.Confirm, "Read more");
             TvDetailsInfo.Visibility = Visibility.Collapsed;
+            if (_v5LMeta is not null) { _v5LMeta.Visibility = Visibility.Collapsed; _v5LReadRow!.Visibility = Visibility.Collapsed; } // v1.75
             TvDetailsSynopsisLabel.Visibility = Visibility.Visible;
             TvDetailsAbout.Focusable = true;
             TvDetailsScroll.ScrollToTop();
@@ -635,7 +701,8 @@ public partial class MainWindow
             Cue(UiCue.Back, "Read more closed");
             TvDetailsAbout.Focusable = false;
             TvDetailsSynopsisLabel.Visibility = Visibility.Collapsed;
-            TvDetailsInfo.Visibility = Visibility.Visible;
+            TvDetailsInfo.Visibility = V5LibOn ? Visibility.Collapsed : Visibility.Visible;
+            if (_v5LMeta is not null && V5LibOn) _v5LMeta.Visibility = Visibility.Visible; // v1.75
             TvDetailsActionsHost.Visibility = Visibility.Visible;
             WidenTvReadColumn(false);
             ShowTvDetailsLayoutParts();
@@ -694,19 +761,18 @@ public partial class MainWindow
         if (h <= 0) return;
         var sv = TvDetailsScroll;
         bool more = _tvReadMore ? sv.ScrollableHeight - sv.VerticalOffset > 1 : TvDetailsMore.Visibility == Visibility.Visible && TvDetailsScrollContent.ActualHeight > h + 2;
-        bool above = _tvReadMore && sv.VerticalOffset > 1;
-        double ft = above ? Math.Min(0.25, 34 / h) : 0, fb = more ? Math.Min(0.3, 48 / h) : 0;
-        sv.OpacityMask = ft == 0 && fb == 0 ? null : new LinearGradientBrush(new GradientStopCollection
-        {
-            new(above ? Colors.Transparent : Colors.Black, 0), new(Colors.Black, ft), new(Colors.Black, 1 - fb), new(more ? Colors.Transparent : Colors.Black, 1),
-        }, new Point(0, 0), new Point(0, 1));
+        // v1.74.1 no top / bottom text fades (at rest the preview is whole lines that end cleanly; in Read more the clip is plain and the
+        // indicator shows there is more). 1.29–1.74 built a new OpacityMask brush on every scroll change, and a masked scroll view
+        // re-renders the whole text through an off-screen layer on every frame of a scroll.
+        if (sv.OpacityMask is not null) sv.OpacityMask = null;
+        _ = more;
         // The thin indicator: only while Read more has more than fits.
         bool bar = _tvReadMore && sv.ScrollableHeight > 1;
         TvDetailsScrollBar.Visibility = bar ? Visibility.Visible : Visibility.Collapsed;
         if (!bar) return;
         double track = Math.Max(1, TvDetailsScrollBar.ActualHeight > 0 ? TvDetailsScrollBar.ActualHeight : h - 14);
         double thumb = Math.Max(36, track * sv.ViewportHeight / Math.Max(1, sv.ExtentHeight));
-        TvDetailsScrollThumb.Height = thumb;
+        if (Math.Abs(TvDetailsScrollThumb.Height - thumb) > 0.5) TvDetailsScrollThumb.Height = thumb; // v1.74.1 no layout per scroll frame
         TvDetailsScrollThumbShift.Y = (track - thumb) * (sv.VerticalOffset / sv.ScrollableHeight);
     }
 
@@ -716,11 +782,22 @@ public partial class MainWindow
     private int _tvScrollMs;
     private bool _tvScrollHooked;
 
-    private void ScrollTvSynopsis(double delta) => ScrollTvSynopsisTo((_tvScrollHooked ? _tvScrollTo : TvDetailsScroll.VerticalOffset) + delta);
+    /// <summary>v1.74.1 Up / Down (and hold repeats) in Read more: the frame-clock follower shared with Discover / Want to read Details.
+    /// 1.29–1.74 restarted a 150 ms ease on every repeat (120 ms apart), so a held button moved in uneven surges.</summary>
+    private void ScrollTvSynopsis(double delta)
+    {
+        if (_tvScrollHooked) { CompositionTarget.Rendering -= OnTvScrollFrame; _tvScrollHooked = false; }
+        SynUse(TvDetailsScroll, () => _tvReadMore && TvDetailsOpen);
+        SynNudgeView(delta);
+    }
+
+    /// <summary>Where Read more's synopsis is heading (the follower's target while it moves).</summary>
+    private double TvSynopsisHeading => _tvScrollHooked ? _tvScrollTo : _synClock?.Running == true && ReferenceEquals(_synView, TvDetailsScroll) ? _synTarget : TvDetailsScroll.VerticalOffset;
 
     private void ScrollTvSynopsisTo(double target)
     {
         target = Math.Clamp(target, 0, Math.Max(0, TvDetailsScroll.ScrollableHeight));
+        if (ReferenceEquals(_synView, TvDetailsScroll)) SynStop(); // v1.74.1 one mover at a time
         _tvScrollMs = Motion.Duration(TvMotion, 150);
         if (_tvScrollMs == 0) { if (_tvScrollHooked) { CompositionTarget.Rendering -= OnTvScrollFrame; _tvScrollHooked = false; } TvDetailsScroll.ScrollToVerticalOffset(target); return; }
         _tvScrollFrom = TvDetailsScroll.VerticalOffset;
@@ -989,7 +1066,7 @@ public partial class MainWindow
             }
             else if (cmd == NavCommand.Down)
             {
-                bool atEnd = TvDetailsScroll.ScrollableHeight - (_tvScrollHooked ? _tvScrollTo : TvDetailsScroll.VerticalOffset) < 2;
+                bool atEnd = TvDetailsScroll.ScrollableHeight - TvSynopsisHeading < 2; // v1.74.1 the follower's target too
                 if (atEnd && TvSaveThumbButton.IsVisible && !ReferenceEquals(f, TvSaveThumbButton)) { PadNavigator.SetFocus(TvSaveThumbButton); TvDetailsReveal(TvSaveThumbButton); return TvSaveThumbButton; }
                 ScrollTvSynopsis(step);
             }
@@ -1077,6 +1154,7 @@ public partial class MainWindow
             add("B", "Esc", "Close synopsis", Cmd(NavCommand.Back));
             return;
         }
+        if (V5LibOn) { V5LibHints(f, add); return; } // v1.75 the shared layout's footer
         bool canRead = TvSynopsisAvailable; // v1.32 Y: the full Synopsis
         string? a = (f?.Tag as string) switch
         {

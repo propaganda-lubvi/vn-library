@@ -48,6 +48,43 @@ public static class ThemeService
     private static DateTime _start;
 
     public static ThemePalette Current { get; private set; } = ThemePalette.Warm;
+    /// <summary>v1.80 Light (Menu › Theme): every theme brush of the app's own windows also goes through <see cref="TvAppearance.LightMap"/>.</summary>
+    public static bool Light { get; private set; }
+    private static Argb Post(Argb c) { if (!Light) return c; var m = TvAppearance.LightMap(c.A, c.R, c.G, c.B); return new Argb(m.A, m.R, m.G, m.B); }
+
+    /// <summary>A named key under Light: accents go deep enough for white text and for text on pale surfaces (hue kept); the text on an
+    /// accent is white; everything else goes through the Light map.</summary>
+    private static Argb Post(string name, Argb c)
+    {
+        if (!Light) return c;
+        if (name.Contains("OnAccent", StringComparison.Ordinal)) return new Argb(c.A, 0xFF, 0xFF, 0xFF);
+        if (name.Contains("Accent", StringComparison.Ordinal)) return DeepAccent(c);
+        return Post(c);
+    }
+
+    private static Argb DeepAccent(Argb c)
+    {
+        double l = TvAppearance.Luminance((c.R, c.G, c.B));
+        if (l <= 0.14) return c;
+        double k = Math.Sqrt(0.14 / l);
+        return new Argb(c.A, (byte)(c.R * k), (byte)(c.G * k), (byte)(c.B * k));
+    }
+
+    /// <summary>v1.80 Light on or off for the desktop windows: applied at once (no fade), the palette unchanged.</summary>
+    public static void SetLight(bool on)
+    {
+        if (on == Light) return;
+        Light = on;
+        if (Keys.Count == 0) return;
+        _timer?.Stop();
+        _from = new Dictionary<string, Argb>(Shown, StringComparer.Ordinal);
+        _to = Keys.ToDictionary(k => k.Name, k => Post(k.Name, ThemeColors.Map(k.Original, Current)), StringComparer.Ordinal);
+        foreach (var g in Gradients) g.From = g.Brush.GradientStops.Select(s => ToArgb(s.Color)).ToArray();
+        foreach (Window w in Application.Current.Windows) ApplyCaption(w);
+        Step(1);
+        Changed?.Invoke();
+        Log.Info($"Theme: desktop windows {(on ? "Light" : "Dark")}");
+    }
     public static event Action? Changed;
     public static TimeSpan Fade { get; } = TimeSpan.FromMilliseconds(420);
 
@@ -55,7 +92,7 @@ public static class ThemeService
     public static void Init(Application app)
     {
         Register(app.Resources);
-        foreach (var k in Keys) Shown[k.Name] = k.Original;
+        foreach (var k in Keys) Shown[k.Name] = Post(k.Name, k.Original);
         Log.Info($"Theme: {Keys.Count} themable brushes, {AccentColors.Count} accent colour keys");
     }
 
@@ -122,7 +159,7 @@ public static class ThemeService
             var src = BindingOperations.GetBinding(stop, GradientStop.ColorProperty)?.Source as SolidColorBrush;
             originals[i] = ToArgb(src?.Color ?? stop.Color);
             BindingOperations.ClearBinding(stop, GradientStop.ColorProperty);
-            stop.Color = FromArgb(ThemeColors.Map(originals[i], Current));
+            stop.Color = FromArgb(Post(ThemeColors.Map(originals[i], Current)));
         }
         Gradients.Add(new GradientSlot { Brush = g, Originals = originals });
     }
@@ -131,7 +168,7 @@ public static class ThemeService
     public static Brush BrushFor(FrameworkElement e, string key) => (Brush)e.FindResource(key);
 
     /// <summary>Recolour a warm-theme colour for the current palette (for colours computed in code).</summary>
-    public static Color Map(Color warm) => FromArgb(ThemeColors.Map(ToArgb(warm), Current));
+    public static Color Map(Color warm) => FromArgb(Post(ThemeColors.Map(ToArgb(warm), Current)));
 
     /// <summary>
     /// Apply a palette to every open VN Library window. The transition starts from what is on screen, so a newer call
@@ -142,7 +179,7 @@ public static class ThemeService
         if (palette.NearlyEquals(Current) && palette.IsWarm == Current.IsWarm) return;
         Current = palette;
         _from = new Dictionary<string, Argb>(Shown, StringComparer.Ordinal);
-        _to = Keys.ToDictionary(k => k.Name, k => ThemeColors.Map(k.Original, palette), StringComparer.Ordinal);
+        _to = Keys.ToDictionary(k => k.Name, k => Post(k.Name, ThemeColors.Map(k.Original, palette)), StringComparer.Ordinal);
         foreach (var g in Gradients) g.From = g.Brush.GradientStops.Select(s => ToArgb(s.Color)).ToArray();
         foreach (var (d, key, original) in AccentColors)
         {
@@ -181,7 +218,7 @@ public static class ThemeService
         foreach (var g in Gradients)
             for (int i = 0; i < g.Originals.Length && i < g.Brush.GradientStops.Count; i++)
             {
-                var to = ThemeColors.Map(g.Originals[i], Current);
+                var to = Post(ThemeColors.Map(g.Originals[i], Current));
                 var from = i < g.From.Length ? g.From[i] : to;
                 g.Brush.GradientStops[i].Color = FromArgb(Lerp(from, to, e));
             }

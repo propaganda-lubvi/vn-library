@@ -52,7 +52,40 @@ public static class SynopsisFit
             while (n > 1 && Height(full[..n] + "…") > limit) n = Math.Max(1, n * 3 / 4);
             return (full[..n].TrimEnd() + "…", true);
         }
-        return (Preview(full, cuts[best]), true);
+        string atWord = Preview(full, cuts[best]);
+        // v1.74.1 a clean sentence ending when one is close: the last sentence that ends inside the word cut, ending with its own full stop
+        // (no "…"), used when it keeps at least 70 % of the word cut's text and loses no more than one line of the preview
+        int sentence = LastSentenceEnd(full, cuts[best]);
+        if (sentence > 0)
+        {
+            string clean = full[..sentence].TrimEnd();
+            double hw = Height(atWord), hs = Height(clean);
+            if (clean.Length >= 0.7 * atWord.Length && hs >= hw - lh - 0.5 && hs <= limit) return (clean, true);
+        }
+        return (atWord, true);
+    }
+
+    /// <summary>The end (exclusive) of the last sentence that finishes at or before <paramref name="limit"/>: ". ! ? 。 ！ ？" (or "…" / "...")
+    /// with any closing quotes or brackets, followed by a line break, or by a space and a capital letter, digit or opening quote; 0 if none.</summary>
+    internal static int LastSentenceEnd(string text, int limit)
+    {
+        for (int i = Math.Min(limit, text.Length) - 1; i > 0; i--)
+        {
+            char c = text[i];
+            if (c is not ('.' or '!' or '?' or '。' or '！' or '？' or '…')) continue;
+            int end = i + 1;
+            while (end < text.Length && end <= limit && text[end] is '"' or '\'' or '”' or '’' or ')' or '」' or '』') end++;
+            if (end > limit) continue;
+            if (c is '。' or '！' or '？') return end;
+            if (end >= text.Length) return end;
+            if (text[end] is '\n' or '\r') return end;
+            if (text[end] != ' ') continue;
+            int k = end; while (k < text.Length && text[k] == ' ') k++;
+            if (k >= text.Length) return end;
+            char n = text[k];
+            if (char.IsUpper(n) || char.IsDigit(n) || n is '"' or '“' or '\'' or '‘' or '「' or '『' or '(' || n > 0x2E80) return end;
+        }
+        return 0;
     }
 
     private static string Preview(string full, int end) => full[..end].TrimEnd(' ', ',', ';', ':', '.', '…', '—', '-', '\n', '\r', '\t') + "…";

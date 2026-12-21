@@ -82,9 +82,10 @@ public partial class MainWindow
     private void ApplyRailCardSize()
     {
         double layoutH = 1080 / Math.Max(0.5, S.Settings.TvUiScale);
-        double h = layoutH >= 1000 ? 198 : 168;
+        double h = V8DiscoverOn ? V8RailH() : layoutH >= 1000 ? 198 : 168; // v1.78 ten large covers across the page
         TvDiscoverTitle.MaxHeight = layoutH >= 1000 ? 144 : 72;
         TvDiscoverStripClip.Height = TvDdRailClip.Height = h + 64;
+        if (V8DiscoverOn) { TvDiscoverStripClip.Height = h + 34; TvDiscoverTitle.MaxHeight = TvDiscoverTitle.LineHeight * 3; Dispatcher.BeginInvoke(V8LayoutDiscover, System.Windows.Threading.DispatcherPriority.Loaded); } // no captions: the ring's room only
         if (Math.Abs(h - _railH) < 0.5) return;
         _railH = h;
         foreach (var rail in new Panel[] { TvDiscoverStrip, TvDdRail })
@@ -114,7 +115,7 @@ public partial class MainWindow
         TvDdSingleArt.Visibility = Visibility.Visible; // v1.48 every Details view (Discover, Series parts, linked works) has its title's backdrop
         // v1.36 Single title keeps the divider's room (hidden): the text column never runs into the gallery (a long two-line title)
         TvDdDivider.Visibility = single ? Visibility.Hidden : _ddReadMore ? Visibility.Collapsed : Visibility.Visible;
-        ShowDdSinglePoster(single ? DdRow : null); // v1.36 the poster beside the title
+        ShowDdSinglePoster(single || MtDdOn ? DdRow : null); // v1.36 the poster beside the title (v1.75 every Muted route)
         if (!single)
         {
             TvDdCrumbBar.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
@@ -122,6 +123,7 @@ public partial class MainWindow
         }
         MtApplyDdLayout(); // v1.69 muted TEST
         ApplyDdExperiment(); // v1.67 a Series part in the experimental layout (or the stock layout put back)
+        V5ApplyDd(); // v1.75 the shared Details layout
     }
 
     private bool DdHasPrev => _ddIndex > 0;
@@ -203,7 +205,7 @@ public partial class MainWindow
     /// <summary>Single title's D-pad rules for its own parts (the bar; Down to the bar from the actions and the strip). False: the shared rules.</summary>
     private bool HandleDdSinglePad(FrameworkElement? f, NavCommand cmd)
     {
-        if (!DdBar || f is null) return false;
+        if (!DdBar || f is null || MtDdOn) return false; // v1.75 the shared layout has no bottom bar (LB / RB browse)
         string tag = f.Tag as string ?? "";
         if (tag is "ddprev" or "ddnext")
         {

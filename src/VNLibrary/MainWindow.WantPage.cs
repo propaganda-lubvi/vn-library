@@ -315,6 +315,7 @@ public partial class MainWindow
         if (c is null) { if (WantPageShown) { _heroKey = null; if (_tv) UpdateTvArt(); else UpdateHero(); } return; }
         c.IsCurrent = true;
         _wantSelectedId = c.VnId;
+        V9WantSelected(c); // v1.79 the blurred background follows the selection
         var i = c.Item;
         var (matches, importable) = WantLinks(i);
         PrimeWantSteamKinds(i, () => { if (ReferenceEquals(_want, c)) ShowWant(c, keepScroll: true); }); // v1.39 a demo's full game (Steam's cache)
@@ -961,7 +962,7 @@ public partial class MainWindow
         {
             ReloadWant(_wantSelectedId, keepScroll: true);
             double back = _wantScrollTv;
-            Dispatcher.BeginInvoke(() => { if (_tvPage == LibraryPage.WantToRead) TvWantScroll.ScrollToVerticalOffset(back); }, DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(() => { if (_tvPage == LibraryPage.WantToRead) { V8WantScrollTo(back, animate: false); V7SnapWantOffset("page shown"); } }, DispatcherPriority.Loaded); // v1.77 on a row boundary
         }
         if (from != to && !DebugNoFx("artskip")) { _heroKey = null; UpdateTvArt(); }
     }

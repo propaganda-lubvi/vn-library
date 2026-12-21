@@ -681,7 +681,7 @@ public partial class MainWindow
             back.Source = bmp;
             back.Framing = c.Framing;
             RunTvArtTransition(back, front, true, null, e.Title);
-            _tvArtShownFor = e.Id;
+            _tvArtShownFor = e.Id; NoteTvArtShown($"vn:{e.Id:N}"); // v1.74.1
             _tvArtFrontA = !_tvArtFrontA;
             Log.Info($"TV backdrop: {why} → '{e.Title}' wallpaper from this shelf ({(pick == e.Id ? "kept" : "picked once")}, {c.Kind} {bmp.PixelWidth}x{bmp.PixelHeight})");
         }, TaskScheduler.FromCurrentSynchronizationContext());

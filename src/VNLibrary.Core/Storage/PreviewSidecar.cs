@@ -42,6 +42,7 @@ public sealed class PreviewSidecar
         "discoverSource", // v1.34
         "tvWantDetailsLayout", // v1.35
         "tvLibrarySort", "tvWantSort", // v1.36
+        "tvVnRecentSearches", // v1.75
         "tvSounds", "tvSoundVolume", // v1.28
         "collectionSort", "pinnedCollections", // v1.29
         "keepGameWindowsInOrder", "tvOledBlack", "tvCinematicLighting", "tvIdleScreen", "tvIdleMinutes", "tvIdleShowTitle", // v1.38
@@ -57,6 +58,7 @@ public sealed class PreviewSidecar
         "friendsOverlay", "friendsOverlayKey", "trailerVolume", "trailerMuted", // v1.60
         "friendsOverlayPad", "friendsOverlayPos", // v1.60.1 (missed in 1.60.1), v1.60.2
         "tvTheme", // v1.61
+        "colorMode", // v1.80
         "tvControlGuide", "tvWallNeighbors", "tvWallOnlyMode", "tvWallOnlyInterval", "tvWallOnlyIdle", "tvWallSingle", "whatsNewSeen", "profileAvatarUpdatedMs", "profileHandle", // v1.61.2
     ];
 
