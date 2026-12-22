@@ -83,7 +83,7 @@ public partial class MainWindow
 
     /// <summary>The game list as saved: the shown list when Game Shelf is active, else the hidden one.</summary>
     private IEnumerable<LibraryEntry> GameModels => (GamesActive ? _vm.Entries.ToList() : _shelfGames).Where(e => !_steamView.ContainsKey(e.Id)).Select(e => e.Model); // v1.48 Steam view cards aren't saved
-    private IEnumerable<LibraryEntry> VnModels => (GamesActive ? _shelfVn : _vm.Entries.ToList()).Select(e => e.Model);
+    private IEnumerable<LibraryEntry> VnModels => (GamesActive ? _shelfVn : _vm.Entries.ToList()).Concat(_wantParked).Select(e => e.Model); // v1.83.1 parked records are saved too
     private IReadOnlyList<EntryViewModel> GameVms => GamesActive ? _vm.Entries.ToList() : _shelfGames;
 
     private bool SaveGameShelf(string why)

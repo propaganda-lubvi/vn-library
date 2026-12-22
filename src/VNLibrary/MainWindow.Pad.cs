@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -229,6 +229,10 @@ public partial class MainWindow : IPadHost
         if (colon < 0) return;
         string verb = text[..colon], name = text[(colon + 1)..];
         if (DebugV174(verb, name)) return; // v1.74
+        if (DebugV182(verb, name)) return; // v1.82
+        if (DebugV1821(verb, name)) return; // v1.82.1
+        if (DebugV183(verb, name)) return; // v1.83
+        if (DebugV1831(verb, name)) return; // v1.83.1
         if (DebugV176(verb, name)) return; // v1.76
         if (verb == "refbounds") { LogRefBounds(); return; } // v1.38
         if (verb == "padhold") { _pad.SimulateHold(name); return; }
@@ -550,6 +554,7 @@ public partial class MainWindow : IPadHost
 
     public bool HandlePad(NavCommand cmd)
     {
+        if (cmd == NavCommand.MenuRepeat) { OskHeldDelete(); return true; } // v1.82.1 held X: the on-screen keyboard's Delete only, dropped elsewhere
         if (WhatsNewPad(cmd)) return true; // v1.61.2 What's New is modal
         if (WallOnlyPad(cmd)) return true; // v1.61.2
         if (V7GalleryTabPad(cmd)) return true; // v1.77 View in Details: the next gallery tab
@@ -560,6 +565,8 @@ public partial class MainWindow : IPadHost
         if (cmd is NavCommand.FramePrev or NavCommand.FrameNext) { HandleStickFrame(cmd); return true; } // v1.35 left stick: screenshots (see StickBrowsesFrames)
         if (OskOpen) { HandleOskPad(cmd); return true; } // v1.25 on-screen keyboard
         if (PanelPad(cmd)) return true; // v1.62 Add from Steam / Quick Search
+        if (AlPad(cmd)) return true; // v1.82 Add local game
+        if (TvPickPad(cmd)) return true; // v1.82.1 TV Mode "What should I play?"
         if (AgPad(cmd)) return true; // v1.76 Add games drawer
         if (CnPad(cmd)) return true; // v1.75 New collection panel
         if (!TvSheetOpen && HandleMediaPad(cmd)) return true; // v1.59 trailer player / news reader
@@ -571,6 +578,8 @@ public partial class MainWindow : IPadHost
         if (FrameEditorOpen) { HandleFramePad(cmd); return true; } // v1.31 artwork framing (above the viewer it came from)
         if (_tv && HandleWelcomePad(cmd)) return true;    // v1.26 welcome screen: Start (≡) starts, it doesn't open the Window menu
         if (cmd == NavCommand.Window && TvSheetOpen && SteamPickMenuImport("Menu button")) return true; // v1.53 ≡ = Import in the Steam picker
+        if (cmd == NavCommand.Window && TvSheetOpen && _tvSheetShortcuts.ContainsKey("≡")) { HandleTvSheetPad(cmd); return true; } // v1.83 the Quick menu: ≡ opens More actions
+        if (cmd == NavCommand.Window && GameMenuOpen && !TvSheetOpen) return true; // v1.83 the Game menu owns the input: no Window menu over it
         if (cmd == NavCommand.Window && !TvSheetOpen && ViewerOverlay.Visibility == Visibility.Visible && _viewerArtActions is not null) { OpenViewerArtActions("≡"); return true; } // v1.56 My Artwork viewer: Picture actions
         if (cmd == NavCommand.Window && !TvSheetOpen && ViewerOverlay.Visibility == Visibility.Visible && ViewerArtwork.Visibility == Visibility.Visible) { _ = OpenShotArtworkActions("≡"); return true; } // v1.59 screenshot viewer: Artwork actions
         if (cmd == NavCommand.Window)
@@ -799,7 +808,7 @@ public partial class MainWindow : IPadHost
             menu.Closed -= Closed;
             Dispatcher.BeginInvoke(() =>
             {
-                if (NoteOverlay.Visibility != Visibility.Visible && PickerOverlay.Visibility != Visibility.Visible && !OwnedWindows.OfType<Window>().Any(w => w.IsVisible)
+                if (NoteOverlay.Visibility != Visibility.Visible && !PickerShown && !OwnedWindows.OfType<Window>().Any(w => w.IsVisible)
                     && PadNavigator.FocusOf(this) is not TextBox)
                     FocusQueue(_queue.Contains(row.Id) ? row.Id : _queue.Items.FirstOrDefault()?.Id, part);
             }, DispatcherPriority.Loaded);

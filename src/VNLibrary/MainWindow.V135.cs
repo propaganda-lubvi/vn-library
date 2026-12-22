@@ -36,7 +36,7 @@ public partial class MainWindow
     {
         if (!_tv || _tvTransition || TvWelcomeOpen || OskOpen || FrameEditorOpen) return false;
         if (TvControllerOpen || TvSettingsOpen || TvRefineOpen || TvSheetOpen || ShuffleOpen || TvCollectionsOpen) return false;
-        if (NoteOverlay.Visibility == Visibility.Visible || PickerOverlay.Visibility == Visibility.Visible || ViewerOverlay.Visibility == Visibility.Visible
+        if (NoteOverlay.Visibility == Visibility.Visible || PickerShown || ViewerOverlay.Visibility == Visibility.Visible
             || DescriptionOverlay.Visibility == Visibility.Visible || DetailsOverlay.Visibility == Visibility.Visible || OwnedWindows.OfType<Window>().Any(w => w.IsVisible)) return false;
         if (TvDdOpen) return !_ddReadMore && DdShotCount >= 2;
         if (DiscoverOpen && TvDiscoverPage.IsVisible && !TvDetailsOpen) // v1.44.1 not under Details from My Profile

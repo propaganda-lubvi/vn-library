@@ -70,6 +70,9 @@ public sealed record WantToReadItem
     /// <summary>v1.75 the edition the user saved (a verified VNDB release: its name, date and, when VNDB links one, its Steam AppID).
     /// Null = the work itself. Chosen from Search VNDB (an exact release title, or the release a Steam URL / AppID belongs to); never guessed.</summary>
     public WantEdition? Edition { get; init; }
+    /// <summary>v1.82 an installation on this PC added with Add local game › Want to read (launch file, settings app, folder). Carried into
+    /// the Library card when the title is added to Library, so Play works without another import. Null = none.</summary>
+    public WantLocalInstall? Local { get; init; }
 
     /// <summary>The same rule as library covers: a flagged cover is hidden (and not cached) only with Hide NSFW artwork on (v1.39).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -154,6 +157,7 @@ public static class WantToRead
                 BackgroundArt = old.BackgroundArt,
                 PosterArt = old.PosterArt,
                 Edition = item.Edition ?? old.Edition, // v1.75 changed only by saving another edition
+                Local = item.Local ?? old.Local, // v1.82 a details update never drops the local installation
             };
         }
         // Duplicates that came in some other way (an older file, a merge) collapse to the first occurrence.

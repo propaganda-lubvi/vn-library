@@ -36,8 +36,12 @@ public partial class MainWindow
 
     private void PickFromLibrary_Click(object sender, RoutedEventArgs e) => OpenPicker(sender as FrameworkElement, "button");
 
+    /// <summary>v1.82.1 the picker is open: the desktop card, or TV Mode's own page (<see cref="TvPickOpen"/>).</summary>
+    private bool PickerShown => PickerOverlay.Visibility == Visibility.Visible || TvPickOpen;
+
     private void OpenPicker(FrameworkElement? opener, string how)
     {
+        if (_tv) { OpenTvPick(opener, how); return; } // v1.82.1 a TV page of its own (the desktop card below is unchanged)
         if (PickerOverlay.Visibility == Visibility.Visible) return;
         _pickOpener = opener;
         if (_tv && TvDetailsOpen) CloseTvDetails("picker opened", refocus: false, animate: false);
@@ -56,6 +60,7 @@ public partial class MainWindow
 
     private void ClosePicker(string how, bool refocus = true)
     {
+        if (TvPickOpen) { CloseTvPick(how, refocus); return; } // v1.82.1
         if (PickerOverlay.Visibility != Visibility.Visible) return;
         _pickUpdateCts?.Cancel();
         PickerOverlay.Visibility = Visibility.Collapsed;
@@ -114,6 +119,7 @@ public partial class MainWindow
             if (again is null) HidePickSpot(); else ShowPickSpot(again, PickSpotAgain.Visibility == Visibility.Visible, focus: false);
         }
         PickScroll.ScrollToTop();
+        TvPickRender(why); // v1.82.1 the TV page shows the same result
         Log.Info($"Picker ({why}): filters {Describe(_pickFilter)} → {n} of {total}" +
                  (result.Missing.Count > 0 ? $"; left out for missing data: {string.Join(", ", result.Missing.Select(m => $"{PickerText.Kind(m.Kind)} {m.Count}"))}" : "") +
                  (n == 0 && result.Relax.Count > 0 ? $"; relax options: {string.Join(", ", result.Relax.Select(r => $"{r.Label} → {r.Matches}"))}" : "") +
@@ -302,9 +308,11 @@ public partial class MainWindow
 
     private void PlayFromPicker(PickRowViewModel row)
     {
+        var opener = _pickOpener;
         ClosePicker("Play", refocus: false);
         // Focus goes to the picker button first, so a return from the game lands back on Continue.
-        if (_tv) { if (_tvPage == LibraryPage.Continue) FocusPickButton(); }
+        // v1.82.1 TV: the header control that opened it (Muted Continue's Pick from my library), else Continue's Pick button
+        if (_tv) { if (opener is { IsVisible: true, Focusable: true }) { PadNavigator.SetFocus(opener); OnTvFocus(opener); } else if (_tvPage == LibraryPage.Continue) FocusPickButton(); }
         else if (_vm.Page == LibraryPage.Continue) FocusPickButton();
         Launch(row.Entry, _tv ? "TV Mode picker" : "picker");
     }
@@ -357,7 +365,8 @@ public partial class MainWindow
         {
             _pickUpdateCts = null;
             cts.Dispose();
-            if (PickerOverlay.Visibility == Visibility.Visible)
+            if (TvPickOpen) RunPicker("after VNDB update"); // v1.82.1 the TV page keeps its own focus (RunPicker restores it)
+            else if (PickerOverlay.Visibility == Visibility.Visible)
             {
                 RunPicker("after VNDB update");
                 // The update link hides itself when done: keep the controller's focus inside the picker.

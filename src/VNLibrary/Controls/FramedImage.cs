@@ -23,7 +23,45 @@ public sealed class FramedImage : FrameworkElement
     {
         if (_turnKey is { } tk && ReferenceEquals(tk.Src, Source)) return;
         _cropped = null; _cropKey = null; _turned = null; _turnKey = null;
-        _edgeFor = null; _edges = default; _blur = null;
+        _edgeFor = null; _edges = default; _blur = null; _paint = null; _paintKey = null;
+    }
+
+    /// <summary>v1.83 the picture's own blur preset (<see cref="ArtFraming.Blur"/>, resolved by the caller: Default means sharp here). Soft keeps
+    /// shapes readable, Strong is close to the 1.81 Details blur. The layout is unchanged (the blurred copy is drawn in the sharp picture's
+    /// rectangle), so the editor, Try with the interface and the Library scene draw the same thing. Blurred once on the CPU per picture.</summary>
+    public ArtBlur Blur { get => _blurLevel; set { if (_blurLevel == value) return; _blurLevel = value; InvalidateVisual(); } }
+    private ArtBlur _blurLevel;
+    private ImageSource? _paint;
+    private (ImageSource Src, ArtBlur Level)? _paintKey;
+
+    /// <summary>What is painted for <paramref name="src"/>: itself, or its blurred copy for Soft / Strong.</summary>
+    private ImageSource Paint(ImageSource src)
+    {
+        if (_blurLevel is not (ArtBlur.Soft or ArtBlur.Strong) || src is not BitmapSource bs) return src;
+        if (_paintKey is { } k && ReferenceEquals(k.Src, src) && k.Level == _blurLevel && _paint is not null) return _paint;
+        _paint = BlurredCopy(bs, _blurLevel) ?? src;
+        _paintKey = (src, _blurLevel);
+        return _paint;
+    }
+
+    /// <summary>v1.83 Soft: about 640 px wide with a light box blur; Strong: about 160 px wide, radius 6 (the 1.81 Details blur was 160 px, 7).</summary>
+    public static BitmapSource? BlurredCopy(BitmapSource src, ArtBlur level)
+    {
+        try
+        {
+            int width = level == ArtBlur.Strong ? 160 : 640, radius = level == ArtBlur.Strong ? 6 : 2;
+            double k = Math.Min(1.0, (double)width / Math.Max(1, src.PixelWidth));
+            BitmapSource small = k < 1 ? new TransformedBitmap(src, new ScaleTransform(k, k)) : src;
+            var bgra = new FormatConvertedBitmap(small, PixelFormats.Bgra32, null, 0);
+            int w = bgra.PixelWidth, h = bgra.PixelHeight, stride = w * 4;
+            var px = new byte[stride * h];
+            bgra.CopyPixels(px, stride, 0);
+            BoxBlur.Apply(px, w, h, radius);
+            var result = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, stride);
+            result.Freeze();
+            return result;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException or OverflowException) { return null; }
     }
     public static readonly DependencyProperty FramingProperty = DependencyProperty.Register(nameof(Framing), typeof(ArtFraming), typeof(FramedImage),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
@@ -184,7 +222,7 @@ public sealed class FramedImage : FrameworkElement
                 if (fl || fr) { dc.PushOpacityMask(Feather(new Point(r.X, 0), new Point(r.X + r.Width, 0), fl, fr, feather)); masks++; }
                 if (ft || fb) { dc.PushOpacityMask(Feather(new Point(0, r.Y), new Point(0, r.Y + r.Height), ft, fb, feather)); masks++; }
             }
-            dc.DrawImage(src, new Rect(r.X, r.Y, r.Width, r.Height));
+            dc.DrawImage(Paint(src), new Rect(r.X, r.Y, r.Width, r.Height));
             for (int i = 0; i < masks; i++) dc.Pop();
         }
         else
@@ -192,7 +230,7 @@ public sealed class FramedImage : FrameworkElement
             var r = ArtFramingMath.Layout(src.Width, src.Height, w, h, EffectiveFraming);
             bool fl = r.X > 0.5, fr = r.X + r.Width < w - 0.5, ft = r.Y > 0.5, fb = r.Y + r.Height < h - 0.5;
             LastSoftFilled = SoftEdges && src is BitmapSource && (fl || fr || ft || fb);
-            if (!LastSoftFilled) dc.DrawImage(src, new Rect(r.X, r.Y, r.Width, r.Height));
+            if (!LastSoftFilled) dc.DrawImage(Paint(src), new Rect(r.X, r.Y, r.Width, r.Height));
             else DrawSoftEdges(dc, (BitmapSource)src, r, w, h, fl, fr, ft, fb);
         }
         dc.Pop();
@@ -220,7 +258,7 @@ public sealed class FramedImage : FrameworkElement
                 const double wide = 0.12;
                 if (fl || fr) { dc.PushOpacityMask(Feather(new Point(r.X, 0), new Point(r.X + r.Width, 0), fl, fr, wide)); masks++; }
                 if (ft || fb) { dc.PushOpacityMask(Feather(new Point(0, r.Y), new Point(0, r.Y + r.Height), ft, fb, wide)); masks++; }
-                dc.DrawImage(src, new Rect(r.X, r.Y, r.Width, r.Height));
+                dc.DrawImage(Paint(src), new Rect(r.X, r.Y, r.Width, r.Height));
                 for (int i = 0; i < masks; i++) dc.Pop();
                 return;
             }
@@ -233,7 +271,7 @@ public sealed class FramedImage : FrameworkElement
         if (fr && _edges.Right is { } rt) dc.DrawImage(rt, new Rect(r.X + r.Width - seam, Math.Min(0, r.Y), w - r.X - r.Width + seam, Math.Max(h, r.Height)));
         if (fl || fr) { dc.PushOpacityMask(Feather(new Point(r.X, 0), new Point(r.X + r.Width, 0), fl, fr, Math.Min(0.2, seam / Math.Max(1, r.Width)))); masks++; }
         if (ft || fb) { dc.PushOpacityMask(Feather(new Point(0, r.Y), new Point(0, r.Y + r.Height), ft, fb, Math.Min(0.2, seam / Math.Max(1, r.Height)))); masks++; }
-        dc.DrawImage(src, new Rect(r.X, r.Y, r.Width, r.Height));
+        dc.DrawImage(Paint(src), new Rect(r.X, r.Y, r.Width, r.Height));
         for (int i = 0; i < masks; i++) dc.Pop();
     }
 

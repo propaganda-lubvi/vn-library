@@ -67,6 +67,9 @@ public static partial class LocalTitleGuess
         return Clean(exe) is { } e && !GenericNames.Contains(e) ? e : null;
     }
 
+    /// <summary>v1.82 a folder inside a game's install that never names it (bin, x64, data…).</summary>
+    public static bool IsTechnicalFolder(string? name) => !string.IsNullOrWhiteSpace(name) && Technical.Contains(name.Trim());
+
     /// <summary>A title that only names an engine or a launcher ("game", "SiglusEngine"): a poor VNDB query.</summary>
     public static bool IsGeneric(string? title) => string.IsNullOrWhiteSpace(title) || GenericNames.Contains(title.Trim()) || Clean(title) is null;
 

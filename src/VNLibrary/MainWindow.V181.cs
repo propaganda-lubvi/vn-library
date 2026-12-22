@@ -261,7 +261,7 @@ public partial class MainWindow
         if (_v9Soft.TryGetValue(path, out var have)) { V9KeepSoft(path, have.Bmp, have.Lum); V81BgShow(bg, path, have.Bmp, have.Lum, title, "kept"); return; }
         Task.Run(() =>
         {
-            var soft = Art.LoadSoft(path, 160, 7);
+            var soft = Art.LoadSoft(path, 240, 5); // v1.83 a little softer than 1.81 (160 px, 7): shapes stay visible; Strong keeps the old look
             return soft is null ? default((BitmapSource, double)?) : (soft, V9Luminance(soft));
         }).ContinueWith(t =>
         {

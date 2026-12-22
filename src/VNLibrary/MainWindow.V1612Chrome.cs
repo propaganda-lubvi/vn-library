@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -66,12 +66,15 @@ public partial class MainWindow
     {
         bool slim = page is not null;
         Vis(TvHeadSearch, !covered && page is "Library" or "Want");
-        Vis(TvHeadSteam, !covered && page == "Library"); // v1.62 Add from Steam (both shelves)
+        // v1.82.1 VN Library: Add from Steam is inside + Add game's menu (the separate Steam mark is gone); Game Shelf, which has no
+        // + Add game, keeps it as its add action
+        Vis(TvHeadSteam, !covered && page == "Library" && GamesActive);
+        AlSyncHeader(page, covered); // v1.82 + Add game beside it (VN Library)
         Vis(TvHeadNew, !covered && page == "Collections" && WallPage != "Collections"); // v1.74 the Wallpaper view's + New tile is the create action
         Vis(TvHeadFilters, !covered && page is "Library" or "Collections" or "Continue" or "Want" or "GsWant");
         if (page != "Library" && TvHeadFiltersDot.Visibility != Visibility.Collapsed) TvHeadFiltersDot.Visibility = Visibility.Collapsed;
         // focus on a header action that just went away: the open page's tab
-        if (!covered && PadNavigator.FocusOf(this) is FrameworkElement f && (ReferenceEquals(f, TvHeadSearch) || ReferenceEquals(f, TvHeadFilters) || ReferenceEquals(f, TvHeadNew) || ReferenceEquals(f, TvHeadSteam)) && f.Visibility != Visibility.Visible)
+        if (!covered && PadNavigator.FocusOf(this) is FrameworkElement f && (ReferenceEquals(f, TvHeadSearch) || ReferenceEquals(f, TvHeadFilters) || ReferenceEquals(f, TvHeadNew) || ReferenceEquals(f, TvHeadSteam) || ReferenceEquals(f, _alHeadBtn)) && f.Visibility != Visibility.Visible)
         { var tab = TvTabButton(CurrentTvTab); PadNavigator.SetFocus(tab); OnTvFocus(tab); }
         V8SyncHeader(page, covered); // v1.78 the shelf label at the right instead of the switcher and icons
         if (slim == _mutedSlimApplied) return;

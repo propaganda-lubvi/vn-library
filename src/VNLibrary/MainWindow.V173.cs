@@ -61,14 +61,15 @@ public partial class MainWindow
     /// line), so it follows 4K / 1080p and every UI size without constants of its own.</summary>
     private void MtAlignHomeBottom()
     {
-        if (!_mtWallApplied || _mtWallCap is null || _wallHost is null || _wallPlay is null || !_wallPlay.IsVisible || _wallHost.ActualHeight <= 0) return;
+        var anchorBtn = _alChoose is { IsVisible: true } ac ? ac : _wallPlay; // v1.82 the Add game tile: Choose folder stands where Play was
+        if (!_mtWallApplied || _mtWallCap is null || _wallHost is null || anchorBtn is null || !anchorBtn.IsVisible || _wallHost.ActualHeight <= 0) return;
         var poster = _wallItems.ElementAtOrDefault(_wallIndex) ?? _wallItems.FirstOrDefault(b => b.IsVisible);
         if (poster is null || !poster.IsVisible || !_wallHost.IsAncestorOf(poster)) return;
         try
         {
             double coverBottom = poster.TransformToAncestor(_wallHost).TransformBounds(new Rect(0, 0, poster.ActualWidth, poster.ActualHeight)).Bottom + (ColView ? V6LabelRoom : 0); // v1.76 the labels under the covers
             double inset = _wallHost.ActualHeight - coverBottom; // the shared bottom inset
-            double playBottom = _wallPlay.TransformToAncestor(_mtWallCap).TransformBounds(new Rect(0, 0, _wallPlay.ActualWidth, _wallPlay.ActualHeight)).Bottom;
+            double playBottom = anchorBtn.TransformToAncestor(_mtWallCap).TransformBounds(new Rect(0, 0, anchorBtn.ActualWidth, anchorBtn.ActualHeight)).Bottom;
             double below = _mtWallCap.ActualHeight - playBottom; // the caption's own room under its buttons
             double margin = inset - below; // may be negative: the strip itself reaches below the page row (into the footer band)
             if (Math.Abs(_mtWallCap.Margin.Bottom - margin) > 0.5)

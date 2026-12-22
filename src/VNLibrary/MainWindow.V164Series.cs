@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -194,6 +194,6 @@ public partial class MainWindow
             return;
         }
         Log.Info($"Series: Steam part {app} '{p.Title}' isn't in VN Library: its Steam preview");
-        OpenSteamPreview(app, p.Title, "SERIES  /  DETAILS", back, "Series part");
+        OpenSteamPreview(app, p.Title, "SERIES  /  DETAILS", back, "Series part", cover: _seriesCards.TryGetValue(p.Id, out var card) ? card.Cover : null); // v1.83 the card's cover at once
     }
 }

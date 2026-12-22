@@ -22,6 +22,9 @@ using System.Windows.Forms;
 static string? Opt(string[] v, string n) { int i = Array.IndexOf(v, n); return i >= 0 && i + 1 < v.Length ? v[i + 1] : null; }
 
 var a = args;
+// v1.82 (launch checks): with VNL_FAKEGAME_NOTE set, append "<exe>|<working directory>|<args>" to that file first
+if (Environment.GetEnvironmentVariable("VNL_FAKEGAME_NOTE") is { Length: > 0 } note)
+    try { File.AppendAllText(note, $"{Environment.ProcessPath}|{Environment.CurrentDirectory}|{string.Join(" ", a)}{Environment.NewLine}"); } catch (IOException) { }
 if (a.Contains("--handoff"))
 {
     var rest = string.Join(" ", a.Where(x => x != "--handoff"));

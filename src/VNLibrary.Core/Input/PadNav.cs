@@ -14,7 +14,11 @@ public enum NavCommand { Up, Down, Left, Right, Accept, Back, Menu, PrevTab, Nex
     /// <summary>v1.61.3 View pressed and released alone before the hold time (Quick actions in the Wallpaper view).</summary>
     ViewTap,
     /// <summary>v1.75 LT / RT pulled (a fresh pull past 60 %, released below 30 %): previous / next screenshot where a page browses them.</summary>
-    TriggerPrev, TriggerNext }
+    TriggerPrev, TriggerNext,
+    /// <summary>v1.82.1 X (West) held: emitted after <see cref="PadNavInput.RepeatDelay"/> and then every <see cref="PadNavInput.RepeatInterval"/>
+    /// while X stays down (the first press is the usual <see cref="Menu"/>). Only the on-screen keyboard uses it (held Delete); everything
+    /// else drops it, so a held X never acts on the next screen.</summary>
+    MenuRepeat }
 
 /// <summary>v1.35 the raw left-stick marks.</summary>
 public static class NavCommands
@@ -63,6 +67,8 @@ public sealed class PadNavInput
     private double _repeatIn;
     private bool _dirFromStick;
     private bool _viewDown, _viewFired, _viewSpoiled, _trig, _lt, _rt;
+    private bool _xDown;          // v1.82.1 X held since a press this input saw
+    private double _xRepeatIn;
     private double _viewFor;
     /// <summary>v1.61.2 how long View must be held alone for <see cref="NavCommand.ViewHold"/>.</summary>
     public const double ViewHoldSeconds = 0.7;
@@ -84,6 +90,7 @@ public sealed class PadNavInput
         _dir = null;
         _stick = null;
         _viewDown = false; // v1.61.3 a release seen after re-arming is never a tap
+        _xDown = false;    // v1.82.1 a held X stops repeating (focus lost, a game started, a disconnect)
     }
 
     /// <summary>v1.53 the last <see cref="Update"/> produced a hold-to-repeat move (not a fresh press): the UI may drop it when a
@@ -123,6 +130,20 @@ public sealed class PadNavInput
             if ((pressed & GamepadSnapshot.Bit(PadButton.RightShoulder)) != 0) output.Add(NavCommand.NextTab);
             if ((pressed & GamepadSnapshot.Bit(PadButton.Start)) != 0) output.Add(NavCommand.Window); // v1.20: free in the launcher
             if ((pressed & ~Mapped & ~DpadMask) != 0) output.Add(NavCommand.AnyPress); // v1.61.2
+        }
+        // v1.82.1 X held: MenuRepeat like a held direction (the press itself was Menu above); stops the moment X is released
+        ulong west = GamepadSnapshot.Bit(PadButton.West);
+        if ((buttons & west) == 0) _xDown = false;
+        else if ((pressed & west) != 0) { _xDown = true; _xRepeatIn = RepeatDelay; }
+        else if (_xDown)
+        {
+            _xRepeatIn -= dt;
+            if (_xRepeatIn <= 0)
+            {
+                output.Add(NavCommand.MenuRepeat);
+                _xRepeatIn += RepeatInterval;
+                if (_xRepeatIn <= 0) _xRepeatIn = RepeatInterval; // a long stall repeats once, never in a burst
+            }
         }
         // v1.61.2 a trigger pulled is a deliberate press too (it has no command of its own)
         bool trig = s.LeftTrigger > 0.6f || s.RightTrigger > 0.6f;

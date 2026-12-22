@@ -24,7 +24,8 @@ public partial class MainWindow
         // v1.43 avatar first; v1.61.1 Muted Wallpaper: Search, Filters. v1.63 every header button in the order it is drawn: 1.62's list left out
         // Add from Steam (drawn between Search and Filters, so Left / Right jumped over it), Pick / Pick from my library, New collection,
         // Quick actions and Sync from phone
-        foreach (var b in new FrameworkElement?[] { TvHeadSearch, TvHeadSteam, TvHeadPick, TvHeadPickLib, TvHeadNew, TvHeadFilters, TvHeadQuick, _v8ShelfBtn, TvPhoneSyncButton,
+        // v1.82.1 + Add game (VN Library) sits right after Search: 1.82 drew it there but left it out of this list, so the D-pad jumped over it
+        foreach (var b in new FrameworkElement?[] { TvHeadSearch, _alHeadBtn, TvHeadSteam, TvHeadPick, TvHeadPickLib, TvHeadNew, TvHeadFilters, TvHeadQuick, _v8ShelfBtn, TvPhoneSyncButton,
                                                     TvProfileButton, TvSettingsButton, TvWindowButton, TvDesktopButton })
             if (b is { IsVisible: true, IsEnabled: true }) row.Add(b);
         return row;
@@ -33,7 +34,7 @@ public partial class MainWindow
     /// <summary>Something covers the five pages (a sheet, a viewer, Settings, Details…): the header row isn't reachable.</summary>
     private bool TvPageCovered => V8DrawerOpen || GameMenuOpen || TvVsOpen || SeriesOpen || GsDetailsOpen || ProfileOpen || TvControllerOpen || TvSettingsOpen || TvRefineOpen || TvDdOpen || TvSheetOpen || TvDetailsOpen || ShuffleOpen
         || NoteOverlay.Visibility == Visibility.Visible || DetailsOverlay.Visibility == Visibility.Visible || DescriptionOverlay.Visibility == Visibility.Visible
-        || ViewerOverlay.Visibility == Visibility.Visible || PickerOverlay.Visibility == Visibility.Visible || OwnedWindows.OfType<Window>().Any(w => w.IsVisible);
+        || ViewerOverlay.Visibility == Visibility.Visible || PickerShown || OwnedWindows.OfType<Window>().Any(w => w.IsVisible);
 
     private bool InTvHeader(FrameworkElement? f) => f is not null && f.IsVisible && TvHeader.IsAncestorOf(f);
 

@@ -420,7 +420,7 @@ public partial class MainWindow
         UpdateLibViewButton();
         UpdateTvSortLabels(); // v1.36
         if (lib && LibCarousel && _tvLibrary.Count > 0 && LibCarouselNeedsRebuild) RebuildLibCarousel();
-        TvLibraryEmpty.Visibility = lib && !any ? Visibility.Visible : Visibility.Collapsed;
+        TvLibraryEmpty.Visibility = lib && !any && !AlTileWanted ? Visibility.Visible : Visibility.Collapsed; // v1.82 the Add game tile is the empty library's way in
         TvNoResults.Visibility = lib && any && _tvLibrary.Count == 0 && !ColAddWanted ? Visibility.Visible : Visibility.Collapsed; // v1.76 an empty manual collection offers + Add games instead
         TvFilterBar.Visibility = lib && (any || GamesActive) && !MutedBarHidden ? Visibility.Visible : Visibility.Collapsed; // v1.61.2 Muted: only the search row, after Search
         if (TvCollectionsOpen) TvLibraryScroll.Visibility = TvLibCarousel.Visibility = TvLibraryEmpty.Visibility = TvNoResults.Visibility = TvFilterBar.Visibility = Visibility.Collapsed; // v1.24 My Collections covers them
@@ -501,7 +501,7 @@ public partial class MainWindow
     }
 
     private void TvBrowse_Click(object sender, RoutedEventArgs e) => TvSwitch(LibraryPage.Library, "Browse Library");
-    private void TvAdd_Click(object sender, RoutedEventArgs e) { if (GamesActive) OpenGsAddSheet((FrameworkElement)sender); else OpenAddMenu((FrameworkElement)sender); } // v1.45
+    private void TvAdd_Click(object sender, RoutedEventArgs e) { if (GamesActive) OpenGsAddSheet((FrameworkElement)sender); else if (_tv) OpenAddLocalMenu((FrameworkElement)sender); else OpenAddMenu((FrameworkElement)sender); } // v1.45; v1.82 TV: Add local game / Add from Steam
 
     private void TvPlay_Click(object sender, RoutedEventArgs e) { if (RowEntry(sender) is { } vm) Launch(vm, "TV Mode Continue"); }
     private void TvCover_Click(object sender, RoutedEventArgs e) { if (RowEntry(sender) is { } vm) TvCoverAccept(vm, (FrameworkElement)sender); } // v1.24: launch menu (Settings)
@@ -514,7 +514,7 @@ public partial class MainWindow
     private int OverlaySignature()
     {
         bool[] open = [NoteOverlay.Visibility == Visibility.Visible, DetailsOverlay.Visibility == Visibility.Visible, DescriptionOverlay.Visibility == Visibility.Visible,
-            ViewerOverlay.Visibility == Visibility.Visible, PickerOverlay.Visibility == Visibility.Visible, TvControllerOpen, TvCollectionsOpen, DiscoverOpen, ShuffleOpen,
+            ViewerOverlay.Visibility == Visibility.Visible, PickerShown, TvControllerOpen, TvCollectionsOpen, DiscoverOpen, ShuffleOpen,
             OwnedWindows.OfType<Window>().Any(w => w.IsVisible)];
         int sig = 0;
         for (int i = 0; i < open.Length; i++) if (open[i]) sig |= 1 << i;
@@ -523,7 +523,7 @@ public partial class MainWindow
 
     private bool OverlayOpen => NoteOverlay.Visibility == Visibility.Visible || DetailsOverlay.Visibility == Visibility.Visible
         || DescriptionOverlay.Visibility == Visibility.Visible || ViewerOverlay.Visibility == Visibility.Visible
-        || PickerOverlay.Visibility == Visibility.Visible || TvSheetOpen || GameMenuOpen || SeriesOpen || GsDetailsOpen || ProfileOpen || TvControllerOpen || TvSettingsOpen || TvCollectionsOpen || DiscoverOpen || ShuffleOpen
+        || PickerShown || TvSheetOpen || GameMenuOpen || SeriesOpen || GsDetailsOpen || ProfileOpen || TvControllerOpen || TvSettingsOpen || TvCollectionsOpen || DiscoverOpen || ShuffleOpen
         || OwnedWindows.OfType<Window>().Any(w => w.IsVisible);
 
     private (Guid? Id, string Part)? TvFocusKey()
@@ -1129,6 +1129,7 @@ public partial class MainWindow
             back.SoftEdges = custom;
             back.Source = bmp;
             back.Framing = band ? null : choice?.Framing; // v1.67 a band is already the framed part
+            back.Blur = choice?.Framing?.Blur is ArtBlur.Soft or ArtBlur.Strong ? choice.Framing.Blur : ArtBlur.Off; // v1.83 the Library scene stays sharp unless a preset was chosen
             if (choice?.Framing is { IsDefault: false } sfr) Log.Info($"TV Mode: scene framing for '{entry?.Title}' [{sfr.Describe()}]{(band ? " (band)" : "")}"); // v1.70 verification (same text as the Series backdrop)
             MtSceneFit(back, bmp, choice, band); // v1.69 muted TEST: narrow art whole at the right (a saved Fill crop is kept)
             // v1.54 the set's effect only when the same title's set advanced (timer); a title change is the shared Crossfade

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -25,10 +25,10 @@ public partial class MainWindow
     private (int App, string? VnId, DiscoverVn? Vn)? _ddSteamVn;
     private SteamStoreInfo? _ddSteamInfo;
 
-    private void OpenSteamPreview(int app, string? title, string crumb, Action back, string how)
+    private void OpenSteamPreview(int app, string? title, string crumb, Action back, string how, System.Windows.Media.ImageSource? cover = null)
     {
         var vn = new DiscoverVn($"steam:{app}", string.IsNullOrWhiteSpace(title) ? $"Steam app {app}" : title.Trim()) { ImageUrl = GameCatalog.SteamCover(app) };
-        var row = new Views.DiscoverRow { Result = new DiscoverResult(vn, 0, "", false), IsSaved = false };
+        var row = new Views.DiscoverRow { Result = new DiscoverResult(vn, 0, "", false), IsSaved = false, Cover = cover }; // v1.83 a Series card's cover is shown from the first frame
         _ddSteamCrumb = crumb; _ddSteamVn = null; _ddSteamInfo = null;
         _ddStandalone = true; _ddReturn = back; _ddFromVs = false;
         _ddTrail.Clear();
@@ -44,7 +44,7 @@ public partial class MainWindow
         }).ContinueWith(t =>
         {
             if (t.IsCompletedSuccessfully && t.Result is { } img) { row.Cover = img; if (TvDdOpen && ReferenceEquals(DdRow, row)) ShowDdSingleArt(row); }
-            else Log.Info($"Steam preview: AppID {app} has no capsule picture (the title card shows its name)");
+            else Log.Info($"Steam preview: AppID {app} has no capsule picture{(row.Cover is not null ? " (the Series card's cover stays)" : " (the title card shows its name)")}");
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 

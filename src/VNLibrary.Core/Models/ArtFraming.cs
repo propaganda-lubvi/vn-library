@@ -20,11 +20,16 @@ public enum ArtFit
 /// never left partly empty, which keeps the framing stable when the window, and with it the frame's aspect ratio,
 /// changes. Immutable, so entries can share it safely after <see cref="LibraryEntry.Clone"/>.
 /// </summary>
+/// <summary>v1.83 blur of a background picture, separate from its framing: Default follows the surface's automatic blur (the Library
+/// scene is sharp by default; blurred surfaces such as Details use their own soft copy), Off keeps it sharp, Soft keeps shapes readable,
+/// Strong is close to the 1.81 Details blur. Only the artwork is blurred; the interface over it stays sharp.</summary>
+public enum ArtBlur { Default = 0, Off = 1, Soft = 2, Strong = 3 }
+
 public sealed record ArtFraming(double FocusX = 0.5, double FocusY = 0.5, ArtFit Fit = ArtFit.Fill, double Zoom = 1)
 {
     public static readonly ArtFraming Default = new();
     /// <summary>v1.70 one line for logs (verification compares the Library scene with the Series backdrop): fit, zoom, focus, turn, crop.</summary>
-    public string Describe() => System.FormattableString.Invariant($"{Fit} zoom {Zoom:0.##} at {FocusX:0.##},{FocusY:0.##} turn {Rotate} crop {CropLeft:0.##}/{CropTop:0.##}/{CropRight:0.##}/{CropBottom:0.##}");
+    public string Describe() => System.FormattableString.Invariant($"{Fit} zoom {Zoom:0.##} at {FocusX:0.##},{FocusY:0.##} turn {Rotate} crop {CropLeft:0.##}/{CropTop:0.##}/{CropRight:0.##}/{CropBottom:0.##} blur {Blur}");
     /// <summary>v1.31 the most a Fill picture can be enlarged beyond covering its frame.</summary>
     public const double MaxZoom = 3;
     /// <summary>v1.71 Soft extend may be zoomed out below covering the frame (Edit current wallpaper): down to this share of the cover size;
@@ -32,18 +37,23 @@ public sealed record ArtFraming(double FocusX = 0.5, double FocusY = 0.5, ArtFit
     public const double MinExtendZoom = 0.4;
 
     [System.Text.Json.Serialization.JsonIgnore] public bool IsCentered => Math.Abs(FocusX - 0.5) < 1e-4 && Math.Abs(FocusY - 0.5) < 1e-4;
-    [System.Text.Json.Serialization.JsonIgnore] public bool IsDefault => IsCentered && Fit == ArtFit.Fill && Math.Abs(Zoom - 1) < 1e-4 && !HasCrop && Rotate == 0;
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsDefault => IsCentered && Fit == ArtFit.Fill && Math.Abs(Zoom - 1) < 1e-4 && !HasCrop && Rotate == 0 && Blur == ArtBlur.Default;
 
     /// <summary>v1.61.1 quarter turns, clockwise, in degrees (0, 90, 180 or 270). Like Crop, the stored file is never changed: the picture
     /// is turned when it is drawn, before the crop; Crop, Fill / Fit / Soft extend and the focus point then apply to the turned picture.</summary>
     public int Rotate { get; init; }
+    /// <summary>v1.83 the picture's own blur preset (Default = the surface's automatic blur).</summary>
+    public ArtBlur Blur { get; init; }
+    /// <summary>v1.83 the next / previous blur preset (Default → Off → Soft → Strong → Default).</summary>
+    public static ArtBlur StepBlur(ArtBlur b, int d) => (ArtBlur)((((int)(Enum.IsDefined(b) ? b : ArtBlur.Default) + d) % 4 + 4) % 4);
+    public static string BlurName(ArtBlur b) => b switch { ArtBlur.Off => "Off", ArtBlur.Soft => "Soft", ArtBlur.Strong => "Strong", _ => "Default" };
     /// <summary>The picture is drawn on its side (90° or 270°): its width and height swap.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Sideways => Rotate is 90 or 270;
     /// <summary>A valid turn (any multiple of 90° folded into 0..270; anything else is 0).</summary>
     public static int CleanRotate(int deg) => deg % 90 != 0 ? 0 : ((deg % 360) + 360) % 360;
     /// <summary>v1.61.1 a quarter turn (+90 right, −90 left). The turned picture starts afresh: centred, its fit kept, zoom 1, no crop
     /// (a focus point or crop insets of the old orientation would land on a different part of the picture).</summary>
-    public ArtFraming Turned(int deltaDeg) => new(0.5, 0.5, Fit == ArtFit.Extend ? ArtFit.Fill : Fit) { Rotate = CleanRotate(Rotate + deltaDeg) };
+    public ArtFraming Turned(int deltaDeg) => new(0.5, 0.5, Fit == ArtFit.Extend ? ArtFit.Fill : Fit) { Rotate = CleanRotate(Rotate + deltaDeg), Blur = Blur };
     /// <summary>The size a w×h picture has once turned.</summary>
     public (double W, double H) TurnedSize(double w, double h) => Sideways ? (h, w) : (w, h);
 
@@ -78,13 +88,16 @@ public sealed record ArtFraming(double FocusX = 0.5, double FocusY = 0.5, ArtFit
 
     /// <summary>Finite values in range (hand-edited or corrupt JSON can't break rendering).</summary>
     public ArtFraming Normalize() => new ArtFraming(Clean(FocusX, Fit), Clean(FocusY, Fit), Enum.IsDefined(Fit) ? Fit : ArtFit.Fill,
-        double.IsFinite(Zoom) && Zoom > 0 ? Math.Clamp(Zoom, Fit == ArtFit.Extend ? MinExtendZoom : 1, MaxZoom) : 1).WithCrop(CropLeft, CropTop, CropRight, CropBottom) with { Rotate = CleanRotate(Rotate) }; // files saved before v1.31 have no zoom (0 → 1); v1.58 crop kept; v1.61.1 turn kept
+        double.IsFinite(Zoom) && Zoom > 0 ? Math.Clamp(Zoom, Fit == ArtFit.Extend ? MinExtendZoom : 1, MaxZoom) : 1).WithCrop(CropLeft, CropTop, CropRight, CropBottom) with { Rotate = CleanRotate(Rotate), Blur = Enum.IsDefined(Blur) ? Blur : ArtBlur.Default }; // v1.83 blur kept; files saved before v1.31 have no zoom (0 → 1); v1.58 crop kept; v1.61.1 turn kept
 
     // v1.53 Extend may put a point of the picture outside [0, 1] at the frame's centre (the picture moved past its edge)
     private static double Clean(double v, ArtFit fit) => double.IsFinite(v) ? Math.Clamp(v, fit == ArtFit.Extend ? -1.0 : 0, fit == ArtFit.Extend ? 2.0 : 1) : 0.5;
 }
 
 public readonly record struct FrameRect(double X, double Y, double Width, double Height);
+
+/// <summary>v1.83.1 a band of a picture in the file's pixels and the size it is decoded at (see <see cref="ArtFramingMath.ShownBand"/>).</summary>
+public readonly record struct ImageBand(int X, int Y, int Width, int Height, int DecodeWidth, int DecodeHeight);
 
 /// <summary>Pure geometry for <see cref="ArtFraming"/>, shared by the library, the detail banner and the crop preview.</summary>
 public static class ArtFramingMath
@@ -102,6 +115,35 @@ public static class ArtFramingMath
         if (f.Fit == ArtFit.Fit) return new FrameRect((frameW - w) / 2, (frameH - h) / 2, w, h);
         if (f.Fit == ArtFit.Extend) return new FrameRect(ExtendOffset(frameW, w, f.FocusX), ExtendOffset(frameH, h, f.FocusY), w, h);
         return new FrameRect(Offset(frameW, w, f.FocusX), Offset(frameH, h, f.FocusY), w, h);
+    }
+
+    /// <summary>
+    /// v1.83.1 the part of a picture a Fill-framed frame shows, in the FILE's own pixels (what <c>BitmapImage.SourceRect</c> reads), and the
+    /// width to decode that part at so it keeps the scale of the whole picture decoded at <paramref name="decodeWidth"/>. A margin of about
+    /// two decoded pixels is added evenly on both sides of each axis (less where the picture ends), so the band stays centred on what the
+    /// frame shows and neutral Fill framing draws it exactly where the whole picture's framing put it. Null when the frame shows most of
+    /// the picture anyway (more than <paramref name="maxShare"/> of it) or the sizes are unusable.
+    /// <para>1.67–1.83 computed the band in decoded pixels but WPF applies SourceRect to the file's pixels and then scales that crop to
+    /// DecodePixelWidth: a picture wider than the decode width (a 6552×2880 wallpaper at 1080p / 4K) showed a zoomed top-left piece.</para>
+    /// </summary>
+    public static ImageBand? ShownBand(int nativeW, int nativeH, int decodeWidth, double frameW, double frameH, ArtFraming? framing, double maxShare = 0.8)
+    {
+        if (nativeW < 2 || nativeH < 2 || decodeWidth < 2 || !Valid(nativeW, nativeH, frameW, frameH)) return null;
+        var f = (framing ?? ArtFraming.Default).Normalize() with { Fit = ArtFit.Fill };
+        var r = Layout(nativeW, nativeH, frameW, frameH, f);
+        if (r.Width <= 0 || r.Height <= 0) return null;
+        double s = r.Width / nativeW;                       // frame units per file pixel
+        double k = Math.Min(1.0, (double)decodeWidth / nativeW); // decoded pixels per file pixel
+        double vx0 = Math.Max(0, -r.X / s), vx1 = Math.Min(nativeW, (frameW - r.X) / s);
+        double vy0 = Math.Max(0, -r.Y / s), vy1 = Math.Min(nativeH, (frameH - r.Y) / s);
+        double m = 2 / k;                                   // about two decoded pixels
+        double mx = Math.Max(0, Math.Min(m, Math.Min(vx0, nativeW - vx1))), my = Math.Max(0, Math.Min(m, Math.Min(vy0, nativeH - vy1)));
+        int x0 = (int)Math.Max(0, Math.Floor(vx0 - mx)), x1 = (int)Math.Min(nativeW, Math.Ceiling(vx1 + mx));
+        int y0 = (int)Math.Max(0, Math.Floor(vy0 - my)), y1 = (int)Math.Min(nativeH, Math.Ceiling(vy1 + my));
+        int bw = x1 - x0, bh = y1 - y0;
+        if (bw < 2 || bh < 2 || (double)bw * bh > maxShare * nativeW * nativeH) return null;
+        int dw = Math.Max(1, (int)Math.Round(bw * k)), dh = Math.Max(1, (int)Math.Round(bh * k));
+        return new ImageBand(x0, y0, bw, bh, dw, dh);
     }
 
     /// <summary>v1.53 Soft extension: at most this share of the frame may be left open on one side.</summary>

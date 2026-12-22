@@ -524,7 +524,7 @@ public partial class MainWindow
 
     private int WallItemCount(string page) => page switch
     {
-        "Library" => _tvLibrary.Count + (ColAddWanted ? 1 : 0), // v1.76 + Add games
+        "Library" => _tvLibrary.Count + (ColAddWanted ? 1 : 0) + (AlTileWanted ? 1 : 0), // v1.76 + Add games; v1.82 + Add game
         "Continue" => ContinueWallData().Count, // v1.73 recently played + Play Next
         "Want" when GsPageShown => _gdoc.Want.Count,
         "Want" => _wantCards.Count,
@@ -537,7 +537,7 @@ public partial class MainWindow
     {
         IEnumerable<string> ids = page switch
         {
-            "Library" => _tvLibrary.Select(v => v.Id.ToString("N")[..8]).Append(ColAddWanted ? "+add" : ""), // v1.76
+            "Library" => _tvLibrary.Select(v => v.Id.ToString("N")[..8]).Append(ColAddWanted ? "+add" : "").Append(AlTileWanted ? "+local" : ""), // v1.76; v1.82
             "Continue" => ContinueWallData().Select(o => o is EntryViewModel v ? "e" + v.Id.ToString("N")[..8] : o is PlayNextRowViewModel r ? r.Id.ToString("N")[..8] + (r.Entry is null ? "x" : "") : ""),
             "Want" when GsPageShown => _gdoc.Want.Select(w => w.Id + (w.CoverFile ?? "")),
             "Want" => _wantCards.Select(c => c.VnId + (c.Cover is null ? "" : "c")),
@@ -566,6 +566,7 @@ public partial class MainWindow
             case "Library":
                 foreach (var vm in _tvLibrary) AddWallItem(vm, "cover", () => WallCoverFace(nameof(EntryViewModel.Cover), nameof(EntryViewModel.Title), entryBadges: true), vm.Title);
                 V6AddColTile(); // v1.76 an opened manual collection ends in + Add games
+                AlAddTile(); // v1.82 the whole library ends in + Add game (a UI action, never a game)
                 break;
             case "Continue":
                 // v1.73 recently played first (newest first, any status), then the Play Next rows not already shown (1.56–1.72: Play Next only,
@@ -640,6 +641,7 @@ public partial class MainWindow
         (GsCard x, GsCard y) => x.Id == y.Id,
         (CollectionTile x, CollectionTile y) => x.Id == y.Id,
         (ColNewTile, ColNewTile) => true,
+        (LibAddTile, LibAddTile) => true, // v1.82
         _ => false,
     };
 
@@ -773,7 +775,8 @@ public partial class MainWindow
 
     private static string WallTitleOf(object? o) => o switch
     {
-        EntryViewModel v => v.Title, PlayNextRowViewModel r => r.Title, WantCard c => c.Title, GsCard g => g.Title, CollectionTile t => t.Name, ColNewTile => "New collection", _ => "",
+        EntryViewModel v => v.Title, PlayNextRowViewModel r => r.Title, WantCard c => c.Title, GsCard g => g.Title, CollectionTile t => t.Name, ColNewTile => "New collection",
+        LibAddTile => "Add a game from this PC", _ => "", // v1.82
     };
 
     private void UpdateWallCaption()
@@ -794,6 +797,7 @@ public partial class MainWindow
                 break;
             case GsCard g: line = string.Join(" · ", new[] { g.Line, GsPlayText(g) }.Where(x => !string.IsNullOrEmpty(x))); break;
             case CollectionTile t: line = CollectionMosaic.CountText(t.Count) + (t.Rule is { } rule ? $" · {rule}" : ""); break;
+            case LibAddTile: line = "Choose the folder an installed visual novel is in"; break; // v1.82
         }
         _wallTitle.Text = WallTitleOf(o);
         _wallLine!.Text = line;
@@ -805,6 +809,7 @@ public partial class MainWindow
         _wallActions!.Visibility = cont || entry ? Visibility.Visible : Visibility.Collapsed;
         if (cont) _wallPlay!.IsEnabled = subject is PlayNextRowViewModel { CanPlay: true } || subject is EntryViewModel;
         else if (entry) _wallPlay!.IsEnabled = true;
+        if (AlTileCaption()) { } // v1.82 the Add game tile: Choose folder in the actions' place
         _wallCaption!.Visibility = o is null ? Visibility.Collapsed : Visibility.Visible;
         WallPlaceCaption();
         UpdateMinCaption(); // v1.58
@@ -941,7 +946,7 @@ public partial class MainWindow
         }
         object? data = page == "Library" ? vm : ContinueWallFind(vm, rowId);
         if (FocusWall(data)) return true;
-        if (page == "Continue" && ContinueWallData().Count == 0 && TvHeadPick.IsVisible) { PadNavigator.SetFocus(TvHeadPick); OnTvFocus(TvHeadPick); return true; } // v1.61.3 Muted
+        if (page == "Continue" && ContinueWallData().Count == 0 && TvHeadPickLib.IsVisible) { PadNavigator.SetFocus(TvHeadPickLib); OnTvFocus(TvHeadPickLib); return true; } // v1.61.3 Muted
         if (page == "Continue" && ContinueWallData().Count == 0 && _wallBar is { IsVisible: true })
         {
             var pick = _wallBar.Children.OfType<Button>().First(b => b.Tag is "pick");
@@ -1109,6 +1114,7 @@ public partial class MainWindow
             case GsCard g: OpenGsDetailsForCard(g, b, $"Wallpaper view {how}"); break;
             case CollectionTile t: EnterTvCollection(t.Id); break;
             case ColAddTile: OpenAddGames(b, how); break; // v1.76
+            case LibAddTile: OpenAddLocal(b, $"Add game tile ({how})"); break; // v1.82 straight to the folder browser
             case ColNewTile: // v1.74 the existing create-and-name flow; the new collection becomes the rail's selection
                 {
                     Log.Info($"My Collections: + New ({how})");
@@ -1189,7 +1195,7 @@ public partial class MainWindow
         if (!InWall(f) && !InWallActions(f)) return false;
         Action Cmd(NavCommand c) => () => HandleTvPad(c);
         var sel = WallSelectedData;
-        if (InWallActions(f)) add("A", "Enter", ReferenceEquals(f, _wallPlay) ? "Play" : "Details", Cmd(NavCommand.Accept));
+        if (InWallActions(f)) add("A", "Enter", ReferenceEquals(f, _wallPlay) ? "Play" : f?.Tag as string == "alchoose" ? "Choose folder" : "Details", Cmd(NavCommand.Accept));
         else
             add("A", "Enter", sel switch
             {
@@ -1199,6 +1205,7 @@ public partial class MainWindow
                 CollectionTile => "Show its games",
                 ColNewTile => "New collection",
                 ColAddTile => "Add games",
+                LibAddTile => "Choose folder", // v1.82
                 _ => "Details",
             }, Cmd(NavCommand.Accept));
         if (sel is EntryViewModel or PlayNextRowViewModel { Entry: not null }) add("Y", "I", "Details", Cmd(NavCommand.Details));

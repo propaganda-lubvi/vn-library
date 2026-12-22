@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -29,6 +29,7 @@ public sealed class PreviewSidecar
         "bannerOrigin", "captureWithVnLibrary", "playTimeSeconds", "vndbExtra",
         "demo", // v1.39
         "autoBackgroundFraming", // v1.71
+        "settingsExePath", // v1.82
     ];
 
     /// <summary>Settings fields (JSON names) the stable build does not know. Keep in sync with <see cref="Models.AppSettings"/>.</summary>

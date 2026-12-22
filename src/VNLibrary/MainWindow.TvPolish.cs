@@ -81,6 +81,8 @@ public partial class MainWindow
         _tvPadPrompts = pad;
         Log.Info($"TV prompts: {(pad ? "controller" : "keyboard and mouse")} ({why})");
         UpdateTvGlyphs();
+        if (AlOpen) AlFoot();          // v1.82.1 the Add local game page's own footer and prompts (Change match: Enter / F2 vs A)
+        if (TvPickOpen) TpFoot();      // v1.82.1 the TV picker's footer
         QueueTvHints();
     }
 
@@ -253,6 +255,8 @@ public partial class MainWindow
             Add("A", "Enter", f is Button fb && _bgPvFrameButtons?.IsAncestorOf(fb) == true ? System.Windows.Automation.AutomationProperties.GetName(fb) : "Done", () => HandleBgPreviewPad(NavCommand.Accept));
             Add("B", "Esc", "Cancel", () => HandleBgPreviewPad(NavCommand.Back));
         }
+        else if (AlOpen && !TvSheetOpen && !OskOpen) AlTvHints(Add); // v1.82 Add local game
+        else if (TvPickOpen && !TvSheetOpen && !OskOpen) TpTvHints(Add); // v1.82.1 TV picker
         else if (AgOpen && !TvSheetOpen && !OskOpen) AgHints(Add); // v1.76 Add games drawer
         else if (CnOpen && !TvSheetOpen && !OskOpen) CnHints(Add); // v1.75 New collection panel
         else if (PanelOpen && !TvSheetOpen && !OskOpen && _panel is { } pnl) // v1.62 Add from Steam / Quick Search
@@ -356,7 +360,9 @@ public partial class MainWindow
             Add("A", "Enter", f?.Tag switch
             {
                 "colmanage" => "Manage collections", "colnew" => "New collection", "colsort" => $"Sort by {(CollectionOrder.Parse(S.Settings.CollectionSort) == CollectionOrder.ByName ? "newest first" : "name")}",
-                "colsmart" => _tvSmartOpen ? "Hide smart collections" : "Show smart collections", _ => "Show its games",
+                "colsmart" => _tvSmartOpen ? "Hide smart collections" : "Show smart collections",
+                "colmore" => "Collection menu", "colopen" => "Open", "colrename" => "Rename", // v1.83.1 the selected collection's header actions
+                _ => "Show its games",
             }, Cmd(NavCommand.Accept));
             if (f?.DataContext is CollectionTile) Add("Y", "I", "Collection menu", Cmd(NavCommand.Details)); // v1.29
             if (pad) Add("B", "", "Exit TV Mode…", Cmd(NavCommand.Back)); // v1.27 a tab like the others
@@ -520,7 +526,7 @@ public partial class MainWindow
         var host = TvSettingsOpen && !TvControllerOpen && !TvSheetOpen ? TvSetHints : BgResultsOpen && !TvSheetOpen && !BgPreviewOpen && _bgHints is not null ? _bgHints : TvHints; // v1.55 the results page's own footer
         // v1.53 the footer (90 % opaque, above the pages) covered Settings' own hint row, so A / B there were barely visible; and in the
         // background preview it added a second A / Y / B strip under the preview's toolbar. It steps aside in both cases.
-        TvFooter.Visibility = ReferenceEquals(host, TvSetHints) || BgPreviewOpen || PosterEditOpen || GameMenuOpen || BgResultsOpen || WallpaperViewerOpen || WallEditOpen ? Visibility.Hidden : Visibility.Visible;
+        TvFooter.Visibility = ReferenceEquals(host, TvSetHints) || BgPreviewOpen || PosterEditOpen || GameMenuOpen || BgResultsOpen || WallpaperViewerOpen || WallEditOpen || (TvSheetOpen && _sheetCardHints is { Visibility: Visibility.Visible }) ? Visibility.Hidden : Visibility.Visible; // v1.83 a sheet with its own hints (Quick menu)
         WallFooter(WallOn && _wallHost is { Visibility: Visibility.Visible } && !TvDetailsOpen && !TvSheetOpen && !TvSettingsOpen); // v1.57 compact over the Wallpaper view
         SyncMutedWall(); // v1.61.1 Muted Wallpaper (idempotent)
         SyncMinimalChrome(); // v1.58 Minimal: no hints bar (a contextual hint by the title instead)
@@ -842,6 +848,7 @@ public partial class MainWindow
     /// <summary>Status, edition and play information (refreshed when they change while the panel is open).</summary>
     private void FillTvDetailsText(EntryViewModel vm)
     {
+        AlSyncDetailsSettings(vm); // v1.82 Settings (the saved settings app) beside Play
         TvDetailsStatus.Text = vm.HasStatus ? vm.StatusText : "No status";
         TvDetailsEdition.Text = V5LibOn ? vm.DetailsEditionLineBesidePill : vm.DetailsEditionText; // v1.80 no "Steam" line over the "on Steam" pill
         if (V5LibOn) TvDetailsEdition.Visibility = TvDetailsEdition.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

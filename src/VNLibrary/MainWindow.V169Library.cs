@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -118,6 +118,7 @@ public partial class MainWindow
     private void MtUpdateWallCap()
     {
         if (!_mtWallApplied || _mtWallCap is null) return;
+        if (AlTileMtCaption()) return; // v1.82 the Add game tile: a short prompt
         var vm = V6CapSubject(); // v1.76 the Add games tile keeps the last game's summary
         _mtWallCap.Visibility = vm is null ? Visibility.Collapsed : Visibility.Visible;
         if (vm is null) return;

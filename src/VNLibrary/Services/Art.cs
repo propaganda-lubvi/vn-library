@@ -63,16 +63,18 @@ public static class Art
     /// wallpaper much taller or wider than the screen it fills: v1.66 held a 3506×6000 portrait wallpaper (84 MB decoded, the same
     /// again in WPF's render copy) to show a 3506×1972 band of it.
     /// </summary>
-    public static BitmapSource? LoadBand(string? path, int decodeWidth, Int32Rect band)
+    /// <para>v1.83.1 <paramref name="band"/> is in the FILE's pixels and <paramref name="outWidth"/> is the width of the decoded band: WPF crops
+    /// the file's pixels with SourceRect first and then scales that crop to DecodePixelWidth (see <c>ArtFramingMath.ShownBand</c>).</para>
+    public static BitmapSource? LoadBand(string? path, int outWidth, Int32Rect band)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || band.Width < 1 || band.Height < 1) return null;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || band.Width < 1 || band.Height < 1 || outWidth < 1) return null;
         try
         {
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var bi = new BitmapImage();
             bi.BeginInit();
             bi.CacheOption = BitmapCacheOption.OnLoad;
-            bi.DecodePixelWidth = decodeWidth;
+            bi.DecodePixelWidth = outWidth;
             bi.SourceRect = band;
             bi.StreamSource = fs;
             bi.EndInit();

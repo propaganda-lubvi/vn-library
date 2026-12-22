@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -119,7 +119,8 @@ public partial class MainWindow
             return;
         }
         // the frame sits between the banner and the bar (both scaled like the rest of the TV layout)
-        double s = TvScale.ScaleX, top = (18 + 64 + 14) * s, bottom = (28 + 96 + 14) * s;
+        // v1.83.1 the framing footer's REAL height (it wraps to two lines when tight) plus a gap; before it is measured, the one-line estimate
+        double s = TvScale.ScaleX, top = 40 * s, foot = _v83FrameBar is { IsVisible: true, ActualHeight: > 0 } fb ? fb.ActualHeight * s : (26 + 92) * s, bottom = foot + 18 * s; // v1.83 the label sits inside the frame
         double k = Math.Clamp(Math.Min(0.84, (H - top - bottom) / H), 0.5, 0.84);
         double fw = Math.Round(W * k), fh = Math.Round(H * k);
         double x = Math.Round((W - fw) / 2), y = Math.Round(top + Math.Max(0, (H - top - bottom - fh) / 2));
@@ -128,9 +129,11 @@ public partial class MainWindow
         _bgPvImg.ShowOverflow = true;
         _bgPvFrameMask!.Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, W, H)), new RectangleGeometry(new Rect(x, y, fw, fh)));
         Canvas.SetLeft(_bgPvFrameEdge!, x - 2); Canvas.SetTop(_bgPvFrameEdge!, y - 2); _bgPvFrameEdge!.Width = fw + 4; _bgPvFrameEdge.Height = fh + 4;
-        _bgPvFrameBannerText!.Text = _tvPadPrompts
-            ? "Framing: the frame is your TV background · Left stick moves the picture · LB / RB zoom · A Done · B Cancel (the stick navigates again)"
-            : "Framing: the frame is your TV background · drag or arrows move the picture · wheel or + / − zoom · Enter Done · Esc Cancel";
+        // v1.83 the reference: a small label inside the frame's top-left corner
+        _bgPvFrameBannerText!.Text = f.Edit is not null ? "Your TV background · editing the saved one" : "Your TV background";
+        _bgPvFrameBanner!.HorizontalAlignment = HorizontalAlignment.Left;
+        _bgPvFrameBanner.Margin = new Thickness(x + 28 * s, y + 26 * s, 0, 0);
+        _bgPvFrameBanner.Padding = new Thickness(20, 8, 20, 10);
         _bgPvFrameMask.Visibility = _bgPvFrameEdge.Visibility = _bgPvFrameBanner!.Visibility = Visibility.Visible;
         if (DebugHooks) Log.Info(FormattableString.Invariant($"Debug framing frame: host {W:0}x{H:0}, frame {fw:0}x{fh:0} at {x:0},{y:0}; TvRoot {TvRoot.ActualWidth:0}x{TvRoot.ActualHeight:0}; layer at {_bgPvFrameLayer!.TranslatePoint(new Point(), _bgPv).X:0}; img {_bgPvImg.ActualWidth:0}x{_bgPvImg.ActualHeight:0} at {_bgPvImg.TranslatePoint(new Point(), _bgPv).X:0}"));
     }

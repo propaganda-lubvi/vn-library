@@ -235,7 +235,7 @@ public sealed class PadNavigator
 
     // ---------- v1.53 queued moves: no backlog, measured ----------
 
-    private int _queuedMoves, _moveGen;
+    private int _queuedMoves, _moveGen, _queuedX;
     /// <summary>Measurement only: VNLIBRARY_DEBUG_V152_PAD=1 queues every command as v1.52 did (the before/after comparison).</summary>
     internal static readonly bool V152Queue = Environment.GetEnvironmentVariable("VNLIBRARY_DEBUG_V152_PAD") == "1";
     private NavCommand? _lastQueuedDir;
@@ -262,6 +262,13 @@ public sealed class PadNavigator
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         bool move = IsMove(cmd);
         int gen = 0;
+        if (cmd == NavCommand.MenuRepeat)
+        {
+            // v1.82.1 a held X never builds a backlog (a busy UI thread would keep deleting after release): one waiting at most
+            if (Interlocked.CompareExchange(ref _queuedX, 1, 0) != 0) { PadLatency.Dropped(cmd, "a repeat is still waiting"); return; }
+            _main.Dispatcher.BeginInvoke(() => { Volatile.Write(ref _queuedX, 0); Handle(cmd, source); }, DispatcherPriority.Input);
+            return;
+        }
         if (move)
         {
             var dir = Dir(cmd);
@@ -298,7 +305,8 @@ public sealed class PadNavigator
         var parts = plan.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         bool stick = parts.Count > 0 && parts[0] == "stick";
         if (stick) parts.RemoveAt(0);
-        var steps = parts.Select(p => p.Split(':')).Select(a => (Dir: Enum.Parse<NavCommand>(a[0]), Ms: int.Parse(a[1]))).ToList();
+        // v1.82.1 "Off" (the controller disconnected) and "Rest" (everything released) steps, e.g. "Menu:1500,Off:300"
+        var steps = parts.Select(p => p.Split(':')).Select(a => (Dir: a[0] is "Off" or "Rest" ? (NavCommand)(-1 - (a[0] == "Off" ? 1 : 0)) : Enum.Parse<NavCommand>(a[0]), Ms: int.Parse(a[1]))).ToList();
         PadLatency.Begin(plan);
         Log.Info($"Pad hold (debug): {plan}");
         var th = new Thread(() =>
@@ -318,7 +326,7 @@ public sealed class PadNavigator
             Feed(rest); Thread.Sleep(4);
             foreach (var (dir, ms) in steps)
             {
-                var snap = stick
+                var snap = (int)dir == -2 ? GamepadSnapshot.Disconnected : (int)dir == -1 ? rest : stick
                     ? rest with { LeftX = dir == NavCommand.Left ? -1 : dir == NavCommand.Right ? 1 : 0, LeftY = dir == NavCommand.Up ? -1 : dir == NavCommand.Down ? 1 : 0 }
                     : rest with { Buttons = GamepadSnapshot.Bit(dir switch { NavCommand.Left => VNLibrary.Core.Models.PadButton.DpadLeft, NavCommand.Right => VNLibrary.Core.Models.PadButton.DpadRight, NavCommand.Up => VNLibrary.Core.Models.PadButton.DpadUp,
                         // v1.62 held face buttons too (held B must close one layer only)
@@ -542,6 +550,13 @@ public sealed class PadNavigator
             if (_host.PadHeld() is { } held) { _disarm = true; _host.NotePadHeld($"Pad {cmd}", held); return; }
         }
         LastCommandTick = Environment.TickCount64; // v1.44 background refreshes wait until the controller rests
+        if (cmd == NavCommand.MenuRepeat)
+        {
+            // v1.82.1 held X: only the main window's on-screen keyboard uses it (held Delete); never menus, dialogs or the generic mover
+            if (MenuOpen || Keyboard.FocusedElement is MenuItem or ComboBoxItem) return;
+            try { _host.HandlePad(cmd); } catch (Exception ex) { Log.Error("Controller command MenuRepeat failed", ex); }
+            return;
+        }
         if (cmd.IsStickMark() || cmd is NavCommand.FramePrev or NavCommand.FrameNext)
         {
             // v1.35 the left stick's horizontal marks: a frame step where screenshots are browsed (repeats dropped: the stick returns

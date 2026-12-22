@@ -101,10 +101,11 @@ public partial class MainWindow
     /// Y (or X) on a tile: New collection, and what the tile supports — a collection of yours: Pin / Unpin, Rename, Delete (smart
     /// ones also Edit rule); All games and the built-in smart collections: Open and New collection only.
     /// </summary>
-    private void OpenTvCollectionMenu(FrameworkElement tile)
+    private void OpenTvCollectionMenu(FrameworkElement tile, Action? onClose = null)
     {
-        if (tile.DataContext is not CollectionTile t) return;
+        if (tile.DataContext is not CollectionTile t) { Log.Info($"TV collection menu: not a collection ({tile.DataContext?.GetType().Name})"); return; }
         var id = t.Id;
+        Log.Info($"TV collection menu: '{t.Name}' (id {id?.ToString() ?? "none"}, built in {t.BuiltIn}, rule {t.Rule ?? "-"}, {t.Games.Count} game(s))");
         void Back() => OpenTvCollectionsPage(id, "back from collection menu");
         void FocusTile()
         {
@@ -127,7 +128,7 @@ public partial class MainWindow
         rows.Add(new SheetRow(null, false, "New collection…", false, "New collection", () => TvColNew_Click(tile, new RoutedEventArgs())) { Glyph = "", Key = "new" });
         string sub = t.BuiltIn ? (t.Rule is { } rule ? $"Built in · {rule}" : $"Built in · {CollectionMosaic.CountText(t.Count)}")
             : $"{CollectionMosaic.CountText(t.Count)} · {(t.Rule is { } r2 ? $"smart: {r2} · " : "")}{CollectionOrder.CreatedText(t.Created ?? default)}";
-        OpenTvSheet(t.Name, sub, rows, tile, "collection menu", onCancel: FocusTile, width: TvMenuWidth);
+        OpenTvSheet(t.Name, sub, rows, tile, "collection menu", onCancel: onClose ?? FocusTile, width: TvMenuWidth);
     }
 
     private void SetCollectionPinned(Guid id, bool pin)

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -308,7 +308,10 @@ public partial class MainWindow
         _seriesRows.Children.Clear();
         var main = shelf.Rows.FirstOrDefault(r => r.Kind == SeriesRowKind.Main);
         int at = main?.Parts.ToList().FindIndex(p => p.Current) ?? -1;
-        _seriesTitle!.Text = shelf.Any && main is { Parts.Count: > 1 } ? $"{_seriesWork}  ·  part {at + 1} of {main.Parts.Count}" : _seriesWork;
+        // v1.83 "part N of M" only for a numbered member of the ordered main series; a parent work or an unnumbered entry has no counter
+        // (1.64–1.82.1 showed "part 0 of 2" when the edition was linked to the parent work, as the ef Steam releases are)
+        _seriesTitle!.Text = SeriesIdentity.PartLabel(main?.Parts, at) is { } partLabel && shelf.Any ? $"{_seriesWork}  ·  {partLabel}" : _seriesWork;
+        Log.Info($"Series: heading '{_seriesTitle.Text}' (current {(at >= 0 ? main!.Parts[at].Id : "not a numbered part")}, from AppID {_seriesFromApp?.ToString() ?? "none"})");
         _seriesNote!.Text = !shelf.Any
             ? source switch { "updating" or "saved on this PC" => "Looking up the series on VNDB…", "offline" => "VNDB couldn't be reached, and nothing about this series is saved on this PC yet.", _ => "VNDB lists no other parts or versions of this work." }
             : source switch { "offline" => "VNDB couldn't be reached. Showing what is saved on this PC.", "updating" => "Checking VNDB for more parts…", _ => shelf.Complete ? "In VNDB's order. Covers and titles only." : "In VNDB's order. Some parts couldn't be checked." };
@@ -462,7 +465,7 @@ public partial class MainWindow
             _ = SteamPartsAsync(id).ContinueWith(_ => { if (TvDetailsOpen && ReferenceEquals(TvDetails.DataContext, vm)) UpdateTvDetailsSeries(vm); }, TaskScheduler.FromCurrentSynchronizationContext());
         if (!(workKnown && SeriesBuilder.Build(id, SeriesKnown()).Any) && !HasSteamParts(id)) return;
         _seriesFromApp = vm.Model.SteamAppId; _seriesUnderVm = vm; // v1.64 its own Steam part is the current one
-        var b = SeriesButton(id, vm.Title, "library Details");
+        var b = SeriesButton(id, vm.Title, "library Details", fromApp: vm.Model.SteamAppId, under: vm);
         // v1.38.2 back where v1.38.0 had it: beside Play and Read more below the synopsis (the main action row is shown in every
         // Details layout), the same size as Read more; it moves with the other actions. (v1.38.1 had it in the info row.)
         b.Height = 72; b.Padding = new Thickness(26, 0, 26, 0); b.Margin = new Thickness(0, 0, 22, 14);
@@ -582,6 +585,20 @@ public partial class MainWindow
         Log.Info($"Series: Details of {p.Id} '{p.Title}' ({(TvDdOpen ? "from Details" : "from the library's Details")})");
         var node = SeriesKnown().GetValueOrDefault(p.Id); // v1.38.2 the cover URL too, so Save in this Details stores it (as the sheet's Save does)
         var open = new Views.DiscoverRow { Result = new DiscoverResult(new DiscoverVn(p.Id, p.Title) { Released = p.Released, ImageUrl = node is not null && !(node.ImageSensitive && ArtFilter.HideNsfw) ? node.ImageUrl : null }, 0, $"Part of the {_seriesWork} series", LibraryEditionsOf(p.Id).Count > 0), IsSaved = Wishlist.Contains(p.Id), Cover = row.Cover };
+        // v1.83 the part's cover in its Details: the card's (library edition, saved poster or VNDB), also when it arrives after Details opened
+        if (open.Cover is null)
+        {
+            void Copy(object? s, System.ComponentModel.PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName != nameof(Views.DiscoverRow.Cover) || row.Cover is null) return;
+                row.PropertyChanged -= Copy;
+                if (!TvDdOpen || !ReferenceEquals(DdRow, open)) { Log.Info($"Series: cover of {p.Id} arrived after its Details closed (not applied)"); return; }
+                open.Cover = row.Cover; ShowDdSingleArt(open);
+                Log.Info($"Series: cover of {p.Id} applied to its Details (it arrived late)");
+            }
+            row.PropertyChanged += Copy;
+            if (node?.ImageUrl is { } curl && !(node.ImageSensitive && ArtFilter.HideNsfw) && _seriesCoverAsked.Add(p.Id)) LoadSeriesCover(row, p.Id, curl);
+        }
         if (TvDdOpen && DdRow is { } cur)
         {
             _ddTrail.Push((_ddList, _ddIndex, _ddOrder, _ddWant, cur.Title, p.Id, "Series part"));
@@ -659,7 +676,7 @@ public partial class MainWindow
     }
 
     /// <summary>The Series button of a Details screen (same look as the Previous work / Sequel links).</summary>
-    private Button SeriesButton(string vnId, string title, string how)
+    private Button SeriesButton(string vnId, string title, string how, int? fromApp = null, EntryViewModel? under = null)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(new TextBlock { Style = (Style)FindResource("Icon"), Text = MenuGlyphs.Series, FontSize = 19, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 12, 0) });
@@ -668,7 +685,9 @@ public partial class MainWindow
         var b = new Button { Style = (Style)FindResource("TvQuietButton"), Tag = "ddseries", Content = row, Height = 52, Padding = new Thickness(18, 0, 18, 0), Margin = new Thickness(0, 0, 14, DdLinkRowGap) };
         AutomationProperties.SetName(b, "Series");
         AutomationProperties.SetHelpText(b, "Open the series shelf");
-        b.Click += (_, _) => OpenSeries(vnId, title, b, how);
+        // v1.83 a library edition's own release (its AppID) is captured with the button: another Details page shown meanwhile no longer
+        // clears which Steam part is current (the shelf then had no current part)
+        b.Click += (_, _) => { if (fromApp is not null || under is not null) { _seriesFromApp = fromApp; _seriesUnderVm = under; } OpenSeries(vnId, title, b, how); };
         return b;
     }
 }

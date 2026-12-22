@@ -145,7 +145,7 @@ public partial class MainWindow
     }
 
     /// <summary>Collections for one game: A adds or removes it (the page stays open, so several can be ticked); New collection.</summary>
-    private void OpenTvGameCollections(EntryViewModel vm, FrameworkElement anchor, string part, Guid? rowId, string? focusKey = null)
+    private void OpenTvGameCollections(EntryViewModel vm, FrameworkElement anchor, string part, Guid? rowId, string? focusKey = null, Action? back = null)
     {
         var restore = TvGameRestore(vm, part, rowId);
         var rows = new List<SheetRow>();
@@ -156,13 +156,13 @@ public partial class MainWindow
             rows.Add(new SheetRow(null, false, c.Name, inIt, $"{(inIt ? "In" : "Add to")} collection {c.Name}", () =>
             {
                 ToggleInCollection(id, vm);
-                OpenTvGameCollections(vm, anchor, part, rowId, id.ToString()); // redraw, focus stays on this row
+                OpenTvGameCollections(vm, anchor, part, rowId, id.ToString(), back); // redraw, focus stays on this row
             }) { Glyph = inIt ? null : "", ShowIcon = false, SavedText = "Added", Stay = true, Key = id.ToString() });
         }
         rows.Add(new SheetRow(null, false, "New collection…", false, "New collection", () => NewCollection(vm)) { Glyph = "", Key = "new" });
         string sub = rows.Count == 1 ? $"No collections yet. Create one with {vm.Title} in it." : $"A adds or removes {vm.Title}";
-        OpenTvSheet("Collections", sub, rows, anchor, "game menu: collections", back: () => OpenTvGameSheet(vm, anchor, part, rowId, "collections"), focusKey: focusKey,
-            onCancel: restore, width: TvMenuWidth);
+        OpenTvSheet("Collections", sub, rows, anchor, "game menu: collections", back: back ?? (() => OpenTvGameSheet(vm, anchor, part, rowId, "collections")), focusKey: focusKey,
+            onCancel: back ?? restore, width: TvMenuWidth); // v1.83 a caller's way back (the Quick menu's row, the Game menu's Collections)
     }
 
     // ---------- Library toolbar: Collections ----------

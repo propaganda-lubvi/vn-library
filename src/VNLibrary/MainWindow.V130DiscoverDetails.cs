@@ -247,6 +247,8 @@ public partial class MainWindow
         _ddKeepPending = null; // v1.65 another title: no refocus left over from the previous one's actions
         string id = r.Result.Vn.Id;
         ResetDdSynopsisView(); // v1.32 every title starts in its normal state: gallery, labels, scroll, focus hints and actions agree
+        if (_mtDdTags is { } tg83) tg83.MinHeight = 0; // v1.83 no room kept from the previous title's wait
+        TvDdInfo.BeginAnimation(OpacityProperty, null); TvDdInfo.Opacity = 1;
         PerfMarks.Mark("show:reset");
         ApplyDdLayout();       // v1.35 With title rail / Single title
         MtFillDdMeta(r);       // v1.69 muted TEST: facts and tags from what is known now
@@ -363,7 +365,7 @@ public partial class MainWindow
         ShowDdShots(i.VnId, i.Screenshots, version);
         PerfMarks.Mark("saved:shots");
         Log.Info($"TV Want to read details: {i.VnId} from the saved data ({i.Screenshots.Count} screenshot(s) known)");
-        V5FetchSavedMeta(r, version); // v1.75 tags, rating and links from VNDB's work (the same as Discover)
+        V83SavedMeta(r, version); // v1.75 tags, rating and links from VNDB's work (the same as Discover); v1.83 applied together, never after the page shows
     }
 
     /// <summary>v1.31 Manage saved title from Details (the same sheet as the shelf's X); focus comes back to Details.</summary>

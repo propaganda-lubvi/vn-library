@@ -64,7 +64,8 @@ public partial class MainWindow : Window
         _vm.ShowContinueBanner = S.Settings.ShowContinueBanner;
         _vm.Sort = S.Settings.LibrarySort;
 
-        foreach (var e in S.Store.Load()) _vm.Entries.Add(new EntryViewModel(e));
+        foreach (var e in S.Store.Load()) { var ev = new EntryViewModel(e); if (e.ParkedInWantUtc is not null) _wantParked.Add(ev); else _vm.Entries.Add(ev); } // v1.83.1 parked in Want to read
+        InitWantParking(); // v1.83.1 games moved to Want to read (an orphan returns to Library)
         ScheduleDemoScan(); // v1.39 demo or full game (Steam's app cache, VNDB release type), for editions not checked yet
         // v1.13: the shelf shows only the games (filtered, sorted); adding is the top bar's + Add.
         Library.ItemsSource = _vm.View;
@@ -1453,22 +1454,19 @@ public partial class MainWindow : Window
     /// </summary>
     private BitmapSource? LoadBandCached(string path, int decodeWidth, ImageSize native, ArtFraming framing, double frameW, double frameH, bool peek = false)
     {
-        if (frameW < 16 || frameH < 16 || native.Width < 2 || native.Height < 2 || decodeWidth < 2) return null;
-        double dw = decodeWidth, dh = Math.Max(1, Math.Round(native.Height * (double)decodeWidth / native.Width));
-        var r = ArtFramingMath.Layout(dw, dh, frameW, frameH, framing);
-        if (r.Width <= 0 || r.Height <= 0) return null;
-        double s = r.Width / dw;
-        int x0 = (int)Math.Max(0, Math.Floor(-r.X / s) - 2), y0 = (int)Math.Max(0, Math.Floor(-r.Y / s) - 2);
-        int x1 = (int)Math.Min(dw, Math.Ceiling((frameW - r.X) / s) + 2), y1 = (int)Math.Min(dh, Math.Ceiling((frameH - r.Y) / s) + 2);
-        if (x1 - x0 < 2 || y1 - y0 < 2 || (double)(x1 - x0) * (y1 - y0) > 0.8 * dw * dh) return null; // most of it is shown anyway
-        var band = new Int32Rect(x0, y0, x1 - x0, y1 - y0);
-        string key = $"{path}|{decodeWidth}|band {band}";
+        if (frameW < 16 || frameH < 16) return null;
+        // v1.83.1 the band in the file's pixels (SourceRect's coordinates) and its own decode width: 1.67–1.83 passed decoded-pixel
+        // coordinates and the whole decode width, so a picture wider than the decode width showed a zoomed top-left piece
+        if (ArtFramingMath.ShownBand(native.Width, native.Height, decodeWidth, frameW, frameH, framing) is not { } b) return null; // most of it is shown anyway
+        double dw = Math.Min(decodeWidth, native.Width), dh = Math.Max(1, Math.Round(native.Height * dw / native.Width));
+        var band = new Int32Rect(b.X, b.Y, b.Width, b.Height);
+        string key = $"{path}|{decodeWidth}|band {band} as {b.DecodeWidth}";
         lock (_bgCache)
             if (_bgCache.TryGetValue(key, out var hit)) { _bgOrder.Remove(key); _bgOrder.AddFirst(key); return hit; }
         if (peek) return null; // v1.74.1 memory only
-        var bmp = Art.LoadBand(path, decodeWidth, band);
+        var bmp = Art.LoadBand(path, b.DecodeWidth, band);
         if (bmp is null) return null;
-        Log.Info($"TV scene: {System.IO.Path.GetFileName(path)} {native.Width}x{native.Height} decoded as its shown band {bmp.PixelWidth}x{bmp.PixelHeight} at {band.X},{band.Y} " +
+        Log.Info($"TV scene: {System.IO.Path.GetFileName(path)} {native.Width}x{native.Height} decoded as its shown band {bmp.PixelWidth}x{bmp.PixelHeight} (file pixels {band.X},{band.Y} {band.Width}x{band.Height}) " +
                  $"(whole picture at this width {dw:0}x{dh:0}: {dw * dh * 4 / 1048576:0} MB, band {bmp.PixelWidth * (double)bmp.PixelHeight * 4 / 1048576:0} MB)");
         lock (_bgCache)
         {
@@ -2046,6 +2044,8 @@ public partial class MainWindow : Window
         if (WallOnlyKey(e)) return; // v1.61.2
         if (FavPickerKey(e)) return; // v1.61.2 Wallpaper Only: F8; any key while it shows only wakes
         if (V8DrawerKey(e)) return; // v1.78 Refine / Menu drawer
+        if (AlKey(e)) return; // v1.82 Add local game
+        if (TvPickKey(e)) return; // v1.82.1 TV Mode "What should I play?"
         if (AgKey(e)) return; // v1.76 Add games drawer
         if (CnKey(e)) return; // v1.75 New collection panel
         if (PanelKey(e)) return; // v1.62 Add from Steam / Quick Search: arrows, Enter, Esc, Space; letters go to its field

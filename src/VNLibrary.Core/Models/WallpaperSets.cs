@@ -19,6 +19,8 @@ public sealed class WallpaperSetEntry
     public string? Source { get; set; }
     public string? Page { get; set; }
     public DateTime AddedUtc { get; set; } = DateTime.UtcNow;
+    /// <summary>v1.83 left out of the rotation (kept in the set, shown as "Skipped"); Include again brings it back.</summary>
+    public bool Skipped { get; set; }
 }
 
 /// <summary>v1.52 a named, reusable wallpaper set: its pictures in order and how it plays.</summary>
@@ -91,6 +93,8 @@ public sealed class WallpaperSetStore
 
     public string? Resolve(WallpaperSetEntry e) => _paths.ResolveArt(e.File);
     public bool Available(WallpaperSetEntry e) => Resolve(e) is { } p && File.Exists(p);
+    /// <summary>v1.83 a picture the rotation may show: present and not skipped.</summary>
+    public bool Playable(WallpaperSetEntry e) => !e.Skipped && Available(e);
 
     /// <summary>Copies a picture into the shared pool (named by its content, so the same picture is stored once) and returns its relative path.</summary>
     public string Store(string sourceFile)

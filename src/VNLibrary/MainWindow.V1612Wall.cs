@@ -169,14 +169,14 @@ public partial class MainWindow
     private void StartWallOnlyShow()
     {
         var id = _rotSubject ?? _vm.Selected?.Id;
-        if (id is not Guid eid || Rot.SetOf(eid) is not { } set || set.Entries.Count(Rot.Available) < 2) { Log.Info("Wallpaper Only: slideshow has one picture (or no set): it stays on the current one"); return; }
+        if (id is not Guid eid || Rot.SetOf(eid) is not { } set || set.Entries.Count(Rot.Playable) < 2) { Log.Info("Wallpaper Only: slideshow has one picture (or no set): it stays on the current one"); return; }
         _rotTimer?.Stop(); // the set's own timer would change pictures too
         _wallOnlyShow ??= new DispatcherTimer(DispatcherPriority.Background);
         _wallOnlyShow.Tick -= WallOnlyShowTick; _wallOnlyShow.Tick += WallOnlyShowTick;
         _wallOnlyShow.Interval = TimeSpan.FromSeconds(DebugEnv("VNLIBRARY_DEBUG_SLIDESHOW_SECONDS") is { } ds && int.TryParse(ds, out var dsec) && dsec > 0 ? dsec : WallOnlyInterval);
         _wallOnlyShow.Tag = eid;
         _wallOnlyShow.Start();
-        Log.Info($"Wallpaper Only: slideshow of “{set.Name}” ({set.Entries.Count(Rot.Available)} pictures) every {_wallOnlyShow.Interval.TotalSeconds:0} s");
+        Log.Info($"Wallpaper Only: slideshow of “{set.Name}” ({set.Entries.Count(Rot.Playable)} pictures) every {_wallOnlyShow.Interval.TotalSeconds:0} s");
     }
 
     private void WallOnlyShowTick(object? sender, EventArgs e)
