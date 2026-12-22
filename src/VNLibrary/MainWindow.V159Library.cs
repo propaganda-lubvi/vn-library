@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using VNLibrary.Core;
@@ -27,19 +27,45 @@ public partial class MainWindow
     private EntryViewModel? AddWantItemToLibrary(WantToReadItem item, string how)
     {
         if (GamesActive) return null;
+        if (UnparkFromWant(item, how) is { } back) return back; // v1.83.1 a game moved here from Library: that same record comes back
         var (matches, _) = WantLinks(item);
         var existing = matches.Where(m => !m.Demo).Concat(matches).Select(m => _vm.Entries.FirstOrDefault(x => x.Id == m.EntryId)).OfType<EntryViewModel>().FirstOrDefault();
         if (existing is not null)
         {
+            // v1.82 the saved installation goes to a card that has no copy yet (the same card keeps its status, collections and art)
+            if (item.Local is { } li && IsCatalogCard(existing))
+            {
+                AttachCopy(existing, LocalCopyOf(item, li), "Want to read › Add to Library (saved installation)");
+                existing.Model.SettingsExePath = li.SettingsExePath;
+                if (SaveLibrary()) Log.Info($"Want to read: {item.VnId} saved installation {li.ExePath} linked to the existing card '{existing}' ({how})");
+                RefreshTvLists("Want to read installation linked");
+                return existing;
+            }
             Log.Info($"Want to read: {item.VnId} is already in Library as '{existing}' ({existing.Id}); nothing added ({how})");
             _vm.SetStatus($"\"{existing.Title}\" is already in your Library.");
             return existing;
+        }
+        // v1.82 the same launch file is already a library edition (imported some other way): link it, never a second card
+        if (item.Local is { } same && LocalImport.NormalizePath(same.ExePath) is { } sameExe
+            && _vm.Entries.FirstOrDefault(x => x.Model.Source == EntrySource.Local && LocalImport.NormalizePath(x.Model.ExePath) == sameExe) is { } dup)
+        {
+            Wishlist.Link(item.VnId, dup.Id);
+            Log.Info($"Want to read: {item.VnId} installation {same.ExePath} is already '{dup}' ({dup.Id}); linked, nothing added ({how})");
+            _vm.SetStatus($"\"{dup.Title}\" is already in your Library.");
+            return dup;
         }
         var entry = new LibraryEntry
         {
             Source = EntrySource.Local, Edition = "", Title = item.Title, VndbId = WantToRead.NormalizeId(item.VnId), ImportedTitle = item.Title,
             Description = "", RemapperEnabled = true, AddedUtc = DateTime.UtcNow,
         };
+        if (item.Local is { } local) // v1.82 Add local game › Want to read kept the installation: Play works at once, no second import
+        {
+            entry.Edition = "Standalone";
+            entry.ExePath = local.ExePath;
+            entry.WorkingDirectory = local.WorkingDirectory ?? Path.GetDirectoryName(local.ExePath);
+            entry.SettingsExePath = local.SettingsExePath;
+        }
         var artDir = Path.Combine(S.Paths.ArtDir, entry.Id.ToString("N"));
         string? CopyArt(string? rel, string prefix)
         {
@@ -69,11 +95,18 @@ public partial class MainWindow
         _vm.Entries.Add(vm);
         Wishlist.Link(item.VnId, vm.Id);
         if (!SaveLibrary()) return vm;
-        Log.Info($"Want to read: '{item.Title}' ({item.VnId}) added to Library with no copy ({how}); entry {vm.Id}; cover {(entry.CoverFile ?? entry.Vndb.CoverFile) is not null}, background {entry.BackgroundFile is not null}, {entry.Vndb.Screenshots.Count} screenshot(s); Want to read item kept");
-        _vm.SetStatus($"Added \"{vm.Title}\" to Library (not installed). Link a copy when you have one.");
+        Log.Info($"Want to read: '{item.Title}' ({item.VnId}) added to Library {(entry.ExePath is null ? "with no copy" : $"with its saved installation {entry.ExePath} (cwd {entry.EffectiveWorkingDirectory}, settings {entry.SettingsExePath ?? "none"})")} ({how}); entry {vm.Id}; cover {(entry.CoverFile ?? entry.Vndb.CoverFile) is not null}, background {entry.BackgroundFile is not null}, {entry.Vndb.Screenshots.Count} screenshot(s); Want to read item kept");
+        _vm.SetStatus(entry.ExePath is null ? $"Added \"{vm.Title}\" to Library (not installed). Link a copy when you have one." : $"Added \"{vm.Title}\" to Library. Play starts the installation saved with it.");
         RefreshTvLists("added to Library from Want to read");
         return vm;
     }
+
+    /// <summary>v1.82 a Want to read title's saved installation as a local copy (for <see cref="AttachCopy"/>).</summary>
+    private static LibraryEntry LocalCopyOf(WantToReadItem item, WantLocalInstall li) => new()
+    {
+        Source = EntrySource.Local, Edition = "Standalone", Title = item.Title, VndbId = WantToRead.NormalizeId(item.VnId), ExePath = li.ExePath,
+        WorkingDirectory = li.WorkingDirectory ?? Path.GetDirectoryName(li.ExePath), SettingsExePath = li.SettingsExePath, RemapperEnabled = true,
+    };
 
     /// <summary>
     /// The catalog card (no copy yet) that a new copy of a work belongs to: the same VNDB link, or a Steam AppID VNDB lists for that

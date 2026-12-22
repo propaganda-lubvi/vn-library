@@ -62,6 +62,9 @@ public sealed class LibraryEntry
     /// </summary>
     public string? TrackedExeOverride { get; set; }
     public bool RemapperEnabled { get; set; } = true;
+    /// <summary>v1.82 local editions: an optional separate settings / configuration program (config.exe…) offered as Settings on Details.
+    /// Play always starts <see cref="ExePath"/>; null = none.</summary>
+    public string? SettingsExePath { get; set; }
 
     // Artwork, stored relative to the data folder. User-chosen art always wins over VNDB art.
     public string? CoverFile { get; set; }
@@ -107,6 +110,12 @@ public sealed class LibraryEntry
     public bool Favorite { get; set; }
     /// <summary>v1.13: pinned editions stay first on the Library shelf, whatever the sort.</summary>
     public bool Pinned { get; set; }
+    /// <summary>v1.83 Hide from Library: left out of the All games shelf; still shown inside collections, in search results and on Continue,
+    /// where its Game menu (Organization) turns it back on.</summary>
+    public bool HiddenInLibrary { get; set; }
+    /// <summary>v1.83.1 Move to Want to read: the same record (same id, launch, settings, artwork, notes, play history) kept in library.json
+    /// but out of every Library list while its work waits in Want to read; Add to Library there puts this record back. Null = in Library.</summary>
+    public DateTime? ParkedInWantUtc { get; set; }
     /// <summary>Manual reading status; null = not set.</summary>
     [System.Text.Json.Serialization.JsonConverter(typeof(ReadingStatusJson))]
     public ReadingStatus? ReadingStatus { get; set; }

@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -357,7 +357,8 @@ public partial class MainWindow
     private void V5LibActions()
     {
         if (!V5LibOn) return;
-        int Rank(Button b) => b.Tag as string switch { "dplay" => 0, "dsteam" => 1, "ddseries" => 2, "dmtmenu" => 3, "dmore" => 4, _ => 5 };
+        AlSyncDetailsSettings(TvDetails.DataContext as EntryViewModel); // v1.82 Settings (the saved settings app) beside Play
+        int Rank(Button b) => b.Tag as string switch { "dplay" => 0, "dalsettings" => 1, "dsteam" => 1, "ddseries" => 2, "dmtmenu" => 3, "dmore" => 4, _ => 5 };
         var btns = TvDetailsActions.Children.OfType<Button>().OrderBy(Rank).ToList();
         if (btns.SequenceEqual(TvDetailsActions.Children.OfType<Button>()) && btns.All(b => b.Height == 64)) { V6FitLibRow(); return; } // v1.76
         var focus = btns.FirstOrDefault(b => b.IsKeyboardFocusWithin);

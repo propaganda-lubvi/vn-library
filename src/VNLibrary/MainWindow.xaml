@@ -3537,7 +3537,7 @@
                     </Grid>
                     <StackPanel x:Name="TvLibraryEmpty" Grid.Row="1" Grid.ColumnSpan="2" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,0,0,80" Visibility="Collapsed">
                         <TextBlock Text="Your library is empty" FontFamily="{StaticResource SerifDisplayFont}" FontStyle="Italic" FontWeight="SemiBold" FontSize="56" />
-                        <TextBlock Text="Import from Steam or add a local novel." FontSize="26" Foreground="{DynamicResource T_FFEADFD9}" Margin="0,10,0,30" />
+                        <TextBlock Text="Add a game on this PC or from Steam: + Add game, here or at the top." FontSize="26" Foreground="{DynamicResource T_FFEADFD9}" Margin="0,10,0,30" />
                         <Button x:Name="TvAddButton" Tag="add" Style="{StaticResource TvAccentButton}" Click="TvAdd_Click" HorizontalAlignment="Left" Padding="34,0"
                                 AutomationProperties.Name="Add a novel">
                             <StackPanel Orientation="Horizontal">

@@ -237,7 +237,7 @@ public partial class MainWindow
         title.Children.Add(nameRow);
         _colOpen = ColHeadButton("Open", "colopen", "Open collection", true, () => { if (WallSelectedData is CollectionTile t) { Log.Info($"My Collections: Open '{t.Name}' (header)"); EnterTvCollection(t.Id); } });
         _colRename = ColHeadButton("Rename", "colrename", "Rename collection", false, () => ColRenameSelected("header"));
-        _colMore = ColHeadButton("⋯", "colmore", "Collection menu", false, () => { if (_wallItems.ElementAtOrDefault(_wallIndex) is { DataContext: CollectionTile } sel) OpenTvCollectionMenu(sel); });
+        _colMore = ColHeadButton("⋯", "colmore", "Collection menu", false, () => ColMoreClick("button"));
         _colMore.Padding = new Thickness(22, 0, 22, 0);
         _colHeadActs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _colOpen, _colRename, _colMore }, Tag = "colheadacts" };
         AutomationProperties.SetName(_colHeadActs, "Collection actions");
@@ -273,6 +273,21 @@ public partial class MainWindow
         Log.Info($"My Collections: Rename '{t.Name}' ({how})");
         void Back() => OpenTvCollectionsPage(id, "renamed");
         if (smart) RenameSmart(id, Back); else { RenameCollection(id); Back(); }
+    }
+
+    /// <summary>v1.83.1 ⋯ (A or a click): the selected collection's menu.</summary>
+    private void ColMoreClick(string how)
+    {
+        var sel = _wallItems.ElementAtOrDefault(_wallIndex);
+        Log.Info($"My Collections: ⋯ ({how}) on {(sel?.DataContext is CollectionTile ct ? $"'{ct.Name}'" : sel?.DataContext?.GetType().Name ?? "nothing")} (index {_wallIndex} of {_wallItems.Count})");
+        if (sel is not { DataContext: CollectionTile }) return;
+        // closing its menu (B) comes back to ⋯ while it is still there (else the selected tile)
+        OpenTvCollectionMenu(sel, onClose: () => Dispatcher.BeginInvoke(() =>
+        {
+            SyncColMembers();
+            if (_colMore is { IsVisible: true }) ColFocus(_colMore, "collection menu closed"); else FocusWall(null, "collection menu closed");
+            Log.Info($"My Collections: menu closed → {PadNavigator.DescribeFocus(this)}");
+        }, System.Windows.Threading.DispatcherPriority.Loaded));
     }
 
     private bool ColOwn(CollectionTile t) => t.Id is Guid id && (_vm.Collections.Get(id) is not null || _vm.SmartRules.Get(id) is not null);
@@ -443,9 +458,11 @@ public partial class MainWindow
             case NavCommand.Right: if (at >= 0 && at < acts.Count - 1) ColFocus(acts[at + 1], "collection actions"); return true;
             case NavCommand.Up: case NavCommand.Back: FocusWall(null, $"{cmd} from the collection actions"); return true;
             case NavCommand.Down: if (ColMemberButtons().Count > 0) ColMembersDown(); return true;
-            case NavCommand.Details: case NavCommand.Menu: if (_colMore is { IsVisible: true }) OpenTvCollectionMenu(_wallItems[_wallIndex]); return true;
+            case NavCommand.Details: case NavCommand.Menu: if (_colMore is { IsVisible: true }) ColMoreClick(cmd.ToString()); return true;
+            // v1.83.1 A presses the focused action here: returning false let the old My Collections grid handler take A and drop it (⋯ was dead)
+            case NavCommand.Accept: if (f is Button { IsEnabled: true } hb) PadNavigator.Activate(hb); return true;
         }
-        return false; // A presses the button
+        return false;
     }
 
     /// <summary>Back from Details / the game menu opened on a title cover: that cover again (else its tile).</summary>

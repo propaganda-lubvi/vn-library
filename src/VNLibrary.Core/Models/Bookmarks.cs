@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 
 namespace VNLibrary.Core.Models;
 
@@ -14,6 +14,11 @@ public sealed record Bookmark
     public string? Note { get; init; }
     public DateTime CreatedUtc { get; init; } = DateTime.UtcNow;
     public DateTime? UpdatedUtc { get; init; }
+    /// <summary>v1.83 Quick bookmark: a screenshot of the game from its latest session (an existing capture or Steam screenshot; never the launcher).</summary>
+    public string? Shot { get; init; }
+    /// <summary>v1.83 the recorded play time when the bookmark was made, and when that session ended.</summary>
+    public long? PlayedSeconds { get; init; }
+    public DateTime? SessionUtc { get; init; }
 }
 
 public sealed class BookmarkSet
@@ -54,11 +59,11 @@ public sealed class BookmarkSet
 
     public int Count(Guid entryId) => _items.Count(b => b.EntryId == entryId);
 
-    public Bookmark? Add(Guid entryId, string title, string? note)
+    public Bookmark? Add(Guid entryId, string title, string? note, string? shot = null, long? playedSeconds = null, DateTime? sessionUtc = null)
     {
         var t = CleanTitle(title);
         if (t.Length == 0 || entryId == Guid.Empty) return null;
-        var b = new Bookmark { EntryId = entryId, Title = t, Note = CleanNote(note) };
+        var b = new Bookmark { EntryId = entryId, Title = t, Note = CleanNote(note), Shot = string.IsNullOrWhiteSpace(shot) ? null : shot, PlayedSeconds = playedSeconds, SessionUtc = sessionUtc };
         _items.Add(b);
         Changed?.Invoke();
         return b;
@@ -100,6 +105,9 @@ public sealed class BookmarkSet
             var o = new JsonObject { ["id"] = b.Id.ToString(), ["entryId"] = b.EntryId.ToString(), ["title"] = b.Title, ["createdUtc"] = b.CreatedUtc };
             if (b.Note is { } n) o["note"] = n;
             if (b.UpdatedUtc is { } u) o["updatedUtc"] = u;
+            if (b.Shot is { } sh) o["shot"] = sh;
+            if (b.PlayedSeconds is { } ps) o["playedSeconds"] = ps;
+            if (b.SessionUtc is { } su) o["sessionUtc"] = su;
             arr.Add(o);
         }
         return arr;
@@ -116,7 +124,10 @@ public sealed class BookmarkSet
             string? note = o["note"] is JsonValue nv && nv.TryGetValue(out string? ns) ? ns : null;
             var created = o["createdUtc"] is JsonValue cv && cv.TryGetValue(out DateTime cd) ? cd : default;
             DateTime? updated = o["updatedUtc"] is JsonValue uv && uv.TryGetValue(out DateTime ud) ? ud : null;
-            list.Add(new Bookmark { Id = id, EntryId = entry, Title = title, Note = note, CreatedUtc = created, UpdatedUtc = updated });
+            string? shot = o["shot"] is JsonValue sv && sv.TryGetValue(out string? ss) ? ss : null;
+            long? played = o["playedSeconds"] is JsonValue pv && pv.TryGetValue(out long pl) ? pl : null;
+            DateTime? session = o["sessionUtc"] is JsonValue qv && qv.TryGetValue(out DateTime qd) ? qd : null;
+            list.Add(new Bookmark { Id = id, EntryId = entry, Title = title, Note = note, CreatedUtc = created, UpdatedUtc = updated, Shot = shot, PlayedSeconds = played, SessionUtc = session });
         }
         return list;
     }

@@ -128,6 +128,7 @@ public partial class MainWindow
         var cts = f.PvCts = new CancellationTokenSource();
         ClearBgPreviewFile(f);
         f.Previewing = h; f.PvState = "loading"; f.PvError = null; f.PvSize = null;
+        f.FromMyArt = SavedItemFor(f, h); // v1.83.1 the saved state follows this image (1.83 kept the previous result's)
         f.Framing = (f.StartFraming ?? ArtFraming.Default).Normalize(); f.FramingBefore = null; _pad.LeftStickCaptured = false; // v1.52 each candidate starts centred, Fill
         _bgPvImg!.Source = null;
         _bgPvImg.Framing = f.Framing;
@@ -269,6 +270,7 @@ public partial class MainWindow
         _bgPvImg!.Visibility = showPicture ? Visibility.Visible : Visibility.Collapsed;
         _bgPvDim!.Visibility = showPicture && !f.CropMode ? Visibility.Visible : Visibility.Collapsed;
         SyncBgTurnChrome(f, ready); // v1.61.1
+        SyncV83Preview(f); // v1.83 the reference chrome (result bar, counter, framing footer)
     }
 
     /// <summary>Show with interface: the real Library page (the title selected) with this wallpaper as the scene, same Fill framing.</summary>
@@ -332,7 +334,7 @@ public partial class MainWindow
     {
         BgPreview.TryRemove(f.Vm.Id, out _);
         BgPreviewFraming.TryRemove(f.Vm.Id, out _);
-        if (f.PreviewFile is { } pf) TryDelete(pf);
+        if (f.PreviewFile is { } pf && !_myArtPinned.Contains(pf)) TryDelete(pf); // v1.83.1 a save still copying it deletes it when done
         f.PreviewFile = null;
     }
 
@@ -411,6 +413,7 @@ public partial class MainWindow
         RestoreDetailsAfterBgPreview(f, refresh: true);
         UpdateTvArt();
         if (f.BackAfterApply) { f.Back(); return; } // v1.59 from the screenshot viewer: back on the same screenshot
+        if (_artCtx is { } ac && ac.Id == f.Vm.Id) { _artCtx = null; Log.Info("Find a background: applied from the source picker; back to the Game menu"); ac.Exit(); return; } // v1.83 back to the opener
         if (f.Anchor.IsVisible) PadNavigator.SetFocus(f.Anchor); else EnsureTvFocus();
     }
 
@@ -434,6 +437,8 @@ public partial class MainWindow
     private bool HandleBgPreviewPad(NavCommand cmd)
     {
         if (!BgPreviewOpen || _bgFind is not { } f) return false;
+        if (cmd == NavCommand.Back && f.Edit is not null && !f.FramingMode && !f.WithUi) { CancelEditBackground(f, "B while loading"); QueueTvHints(); return true; }
+        if (V83PreviewPad(f, cmd)) { QueueTvHints(); return true; } // v1.83 the reference controls (Crop keeps the ones below)
         if (HandleBgFramingPad(f, cmd)) return true; // v1.52
         switch (cmd)
         {
@@ -528,6 +533,7 @@ public partial class MainWindow
         _pad.LeftStickMoved += (x, y, dt) =>
         {
             if (_bgFind is not { FramingMode: true } f || !BgPreviewOpen) return;
+            if (f.WithUi) return; // v1.83 Try with the interface: the draft stays as it is
             if (f.CropMode) { StickBgCrop(f, x, y, dt); return; } // v1.58 the stick moves the selected crop edge
             double k = 0.65 * dt / Math.Sqrt(f.Framing.Zoom); // a full push moves 65 % of the screen per second
             PanBgFraming(f, x * k, y * k, "LS", quiet: true);
@@ -698,6 +704,7 @@ public partial class MainWindow
     /// <summary>Keyboard extras while framing (arrows, Enter and Esc arrive as pad commands).</summary>
     private bool HandleBgFramingKey(System.Windows.Input.Key key)
     {
+        if (V83PreviewKey(key)) return true; // v1.83
         if (_bgFind is not { FramingMode: true } f || !BgPreviewOpen) return false;
         switch (key)
         {

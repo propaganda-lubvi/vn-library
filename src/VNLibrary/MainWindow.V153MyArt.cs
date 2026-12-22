@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
@@ -37,11 +37,7 @@ public partial class MainWindow
         {
             var rel = S.Rotations.Store(file);
             if ((w <= 0 || h <= 0) && Art.PixelSize(file) is { } px) (w, h) = (px.Width, px.Height);
-            var (item, existed) = MyArt.Add(ArtOwner(vm), rel, w, h, source, page is { Length: > 0 } && !page.StartsWith("data:", StringComparison.Ordinal) ? page : null);
-            if (!existed) MyArt.Save();
-            _vm.SetStatus(existed ? $"Already in My Artwork for {vm.Title} ({item.SizeText})." : $"Saved to My Artwork for {vm.Title} ({item.SizeText}). Nothing was applied.");
-            Log.Info($"My Artwork: '{vm.Title}' {(existed ? "already has" : "kept")} {rel} {item.SizeText} from {source ?? "?"} ({how}); {MyArtCount(vm)} item(s)");
-            return item;
+            return AddPoolToMyArtwork(vm, rel, w, h, source, page, how);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -49,6 +45,16 @@ public partial class MainWindow
             Log.Warn($"My Artwork: '{vm.Title}' not saved ({ex.Message})");
             return null;
         }
+    }
+
+    /// <summary>v1.83.1 a picture already in the pool (art\rotations) kept in My Artwork; an existing item for the same file is reused (no duplicate).</summary>
+    private MyArtworkItem AddPoolToMyArtwork(EntryViewModel vm, string rel, int w, int h, string? source, string? page, string how)
+    {
+        var (item, existed) = MyArt.Add(ArtOwner(vm), rel, w, h, source, page is { Length: > 0 } && !page.StartsWith("data:", StringComparison.Ordinal) ? page : null);
+        if (!existed) MyArt.Save();
+        _vm.SetStatus(existed ? $"Already in My Artwork for {vm.Title} ({item.SizeText})." : $"Saved to My Artwork for {vm.Title} ({item.SizeText}). Nothing was applied.");
+        Log.Info($"My Artwork: '{vm.Title}' {(existed ? "already has" : "kept")} {rel} {item.SizeText} from {source ?? "?"} ({how}); {MyArtCount(vm)} item(s)");
+        return item;
     }
 
     /// <summary>The background on screen for a title now: a wallpaper set's current picture, else the custom background, with what is known of its source.</summary>
@@ -168,7 +174,9 @@ public partial class MainWindow
         var f = new BgFind { Vm = vm, Anchor = anchor, Back = () => Dispatcher.BeginInvoke(back, DispatcherPriority.Loaded), Vn = !GamesActive, Query = vm.Title, DefaultQuery = vm.Title, Sources = [BgSource.Wallhaven], FromMyArt = item, StartFraming = MyArtSavedFraming(vm.Id, item.File) }; // v1.62 starts as saved (turn included)
         _bgFind = f;
         if (then is not null) _bgAfterReady = () => then(f);
-        StartBgPreview(f, new BgHit(BgSource.File, item.Id.ToString("N")[..12], path, path, item.Page ?? "", item.Width, item.Height, null), "rotation");
+        var hit = new BgHit(BgSource.File, item.Id.ToString("N")[..12], path, path, item.Page ?? "", item.Width, item.Height, null);
+        f.SavedHits[HitKey(hit)] = item; // v1.83.1 opened from My Artwork: this image is saved
+        StartBgPreview(f, hit, "rotation");
     }
 
     // ---------- the preview's Save to My Artwork ----------
@@ -178,20 +186,77 @@ public partial class MainWindow
     private void BuildBgKeepButton(Func<string, string, string, Action, bool, Button> btn) =>
         _bgPvKeep = btn("Save to My Artwork", "bgpvkeep", MenuGlyphs.Save, () => { if (_bgFind is { } f) KeepPreview(f); }, false);
 
+    /// <summary>v1.83.1 a result's stable identity: the provider and its own image id; files and links by their original path / URL (a
+    /// local result's id is only its index in the grid).</summary>
+    private static string HitKey(BgHit h) => h.Source is BgSource.File or BgSource.Link ? $"url|{h.OriginalUrl}" : $"{h.Source}|{h.Id}";
+
+    /// <summary>v1.83.1 the My Artwork item of this image, if it is saved: saved from this viewer, or already kept from the same source page.</summary>
+    private MyArtworkItem? SavedItemFor(BgFind f, BgHit h)
+    {
+        var mine = MyArt.For(ArtOwner(f.Vm));
+        if (f.SavedHits.TryGetValue(HitKey(h), out var it) && mine.Contains(it)) return it;
+        if (h.PageUrl is { Length: > 0 } pg && !pg.StartsWith("data:", StringComparison.Ordinal))
+            return mine.FirstOrDefault(i => string.Equals(i.Page, pg, StringComparison.OrdinalIgnoreCase));
+        return null;
+    }
+
+    private bool MyArtSaving(BgFind f) => f.Previewing is { } h && f.Saving.Contains(HitKey(h));
+
+    /// <summary>The preview files a running save still reads (closing or browsing the viewer leaves them until the save ends).</summary>
+    private readonly HashSet<string> _myArtPinned = new(StringComparer.OrdinalIgnoreCase);
+    private static int DebugMyArtDelay => int.TryParse(Environment.GetEnvironmentVariable("VNLIBRARY_DEBUG_MYART_DELAY_MS"), out var ms) ? ms : 0;
+    private static int _debugMyArtFails = int.TryParse(Environment.GetEnvironmentVariable("VNLIBRARY_DEBUG_MYART_FAIL"), out var n) ? n : 0;
+
+    /// <summary>Y Save: the image being shown goes to My Artwork. v1.83.1 the copy runs off the UI thread and its result applies to THAT image
+    /// only (the viewer may show another result by then); its state shows "In My Artwork" only after the save succeeded, a failure leaves Y
+    /// Save for a retry, and Y again while it saves (or once saved) adds nothing.</summary>
     private void KeepPreview(BgFind f)
     {
         if (f.PvState != "ready" || f.PreviewFile is not { } file || f.Previewing is not { } h) return;
-        var item = SaveToMyArtwork(f.Vm, file, f.PvSize?.W ?? 0, f.PvSize?.H ?? 0, h.Source == BgSource.File ? f.ShotSource ?? "local file" : h.SourceName, h.PageUrl, "background preview");
-        if (item is not null) f.FromMyArt = item;
+        string key = HitKey(h);
+        if (SavedItemFor(f, h) is { } have) { f.FromMyArt = have; Log.Info($"My Artwork: {key} is already saved ({have.File}); Y ignored"); UpdateBgPreviewChrome(f); return; }
+        if (!f.Saving.Add(key)) { Log.Info($"My Artwork: {key} is still being saved; Y ignored"); return; }
+        _myArtPinned.Add(file);
+        var vm = f.Vm; int w = f.PvSize?.W ?? 0, hh = f.PvSize?.H ?? 0;
+        string source = h.Source == BgSource.File ? f.ShotSource ?? "local file" : h.SourceName; string page = h.PageUrl;
+        int delay = DebugMyArtDelay; bool fail = _debugMyArtFails > 0 && _debugMyArtFails-- > 0;
+        Log.Info($"My Artwork: saving {key} for '{vm.Title}'{(delay > 0 ? $" (debug delay {delay} ms)" : "")}{(fail ? " (debug failure)" : "")}");
         UpdateBgPreviewChrome(f);
+        Task.Run(async () =>
+        {
+            if (delay > 0) await Task.Delay(delay);
+            if (fail) throw new IOException("debug: the save failed");
+            var rel = S.Rotations.Store(file);
+            if ((w <= 0 || hh <= 0) && Art.PixelSize(file) is { } px) (w, hh) = (px.Width, px.Height);
+            return rel;
+        }).ContinueWith(t =>
+        {
+            f.Saving.Remove(key);
+            _myArtPinned.Remove(file);
+            if (!string.Equals(f.PreviewFile, file, StringComparison.OrdinalIgnoreCase)) TryDelete(file); // the viewer moved on: its temp copy can go now
+            MyArtworkItem? item = null;
+            if (t.IsCompletedSuccessfully) item = AddPoolToMyArtwork(vm, t.Result, w, hh, source, page, "background preview");
+            else
+            {
+                var msg = t.Exception?.GetBaseException().Message ?? "cancelled";
+                _vm.SetStatus($"The picture couldn't be kept: {msg}", error: true);
+                if (_tv) ShowTvToast("Not saved", ok: false, sub: $"{msg} · Y tries again");
+                Log.Warn($"My Artwork: '{vm.Title}' {key} not saved ({msg}); Y can try again");
+            }
+            if (item is not null) f.SavedHits[key] = item;
+            bool current = _bgFind == f && f.Previewing is { } now && HitKey(now) == key;
+            Log.Info($"My Artwork: save of {key} {(item is null ? "failed" : "done")}; {(current ? "the viewer shows it: state updated" : "the viewer shows another image: only this image's state changed")}");
+            if (_bgFind == f && BgPreviewOpen && f.Previewing is { } cur) { f.FromMyArt = SavedItemFor(f, cur); UpdateBgPreviewChrome(f); }
+        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     private void UpdateBgKeepButton(BgFind f, bool ready)
     {
         if (_bgPvKeep is null) return;
-        _bgPvKeep.IsEnabled = ready && f.FromMyArt is null;
+        bool saving = MyArtSaving(f);
+        _bgPvKeep.IsEnabled = ready && f.FromMyArt is null && !saving;
         _bgPvKeep.Visibility = f.RotationEntry is null ? Visibility.Visible : Visibility.Collapsed;
-        SetBgButtonText(_bgPvKeep, f.FromMyArt is null ? "Save to My Artwork" : "In My Artwork");
+        SetBgButtonText(_bgPvKeep, saving ? "Saving…" : f.FromMyArt is null ? "Save to My Artwork" : "In My Artwork");
     }
 
     // ---------- the poster editor ----------

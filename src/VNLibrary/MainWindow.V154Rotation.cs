@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -45,7 +45,7 @@ public partial class MainWindow
     {
         var x = (a ?? ArtFraming.Default).Normalize(); var y = (b ?? ArtFraming.Default).Normalize();
         return x.Fit == y.Fit && Math.Abs(x.Zoom - y.Zoom) < 1e-3 && x.Rotate == y.Rotate // v1.62 a turn or a crop alone differs
-            && Math.Abs(x.CropLeft - y.CropLeft) < 1e-3 && Math.Abs(x.CropTop - y.CropTop) < 1e-3 && Math.Abs(x.CropRight - y.CropRight) < 1e-3 && Math.Abs(x.CropBottom - y.CropBottom) < 1e-3 && (x.Fit == ArtFit.Fit || (Math.Abs(x.FocusX - y.FocusX) < 1e-3 && Math.Abs(x.FocusY - y.FocusY) < 1e-3));
+            && Math.Abs(x.CropLeft - y.CropLeft) < 1e-3 && Math.Abs(x.CropTop - y.CropTop) < 1e-3 && Math.Abs(x.CropRight - y.CropRight) < 1e-3 && Math.Abs(x.CropBottom - y.CropBottom) < 1e-3 && x.Blur == y.Blur && (x.Fit == ArtFit.Fit || (Math.Abs(x.FocusX - y.FocusX) < 1e-3 && Math.Abs(x.FocusY - y.FocusY) < 1e-3));
     }
 
     /// <summary>v1.55 Update framing: the existing entry takes the framing chosen in the preview (the set's count is unchanged).</summary>

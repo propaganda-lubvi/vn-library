@@ -57,7 +57,7 @@ public partial class MainWindow
     /// <summary>What the right stick scrolls now (null: nothing scrollable is in front).</summary>
     private (ScrollViewer Sv, string Name)? StickTarget()
     {
-        if (NoteOverlay.Visibility == Visibility.Visible || PickerOverlay.Visibility == Visibility.Visible || ViewerOverlay.Visibility == Visibility.Visible) return null;
+        if (NoteOverlay.Visibility == Visibility.Visible || PickerShown || ViewerOverlay.Visibility == Visibility.Visible) return null;
         if (TvSheetOpen) return null; // v1.21 TV status sheet: rows are chosen with the D-pad
         if (TvControllerOpen && _tvCtl is { } ctl) return (ctl.FormScroll, "Controller settings"); // v1.60.1 the right stick scrolls the form
         if (TvSettingsOpen) return (TvSetScroll, "TV Settings"); // v1.30 the native page

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace VNLibrary.Core.Models;
 
 /// <summary>v1.50 the smallest original a background search accepts.</summary>
-public enum BgSize { P1440 = 0, P2160 = 1, Any = 2 }
+public enum BgSize { P1440 = 0, P2160 = 1, Any = 2, /** v1.83 */ P1080 = 3 }
 
 /// <summary>v1.51 adds SteamGridDB Heroes (native), and images that come from the web panel, a pasted link or a local file.</summary>
 public enum BgSource { Wallhaven = 0, Danbooru = 1, SteamGridDb = 2, Web = 3, Link = 4, File = 5, AlphaCoders = 6, Official = 7 }
@@ -42,6 +42,11 @@ public static class ShapeRules
 /// <summary>One search result: a thumbnail to show, the original (downloaded only to preview or apply) and where it comes from.</summary>
 public sealed record BgHit(BgSource Source, string Id, string ThumbUrl, string OriginalUrl, string PageUrl, int Width, int Height, string? Credit)
 {
+    /// <summary>v1.83 where the picture comes from, when the source says: "Official art", "Fan art", "Official screenshot", "Your screenshot",
+    /// "Community art"; null = unknown (shown as such, never guessed).</summary>
+    public string? Provenance { get; init; }
+    /// <summary>v1.83 the provenance as shown on a card or the full-screen result.</summary>
+    public string ProvenanceText => Provenance ?? (Source is BgSource.File or BgSource.Link or BgSource.Web ? "Source unknown" : "Provenance unknown");
     /// <summary>v1.51 0×0 = the source gives no reliable size (web results): the real size is shown once the bytes are verified.</summary>
     public string Dimensions => Width > 0 && Height > 0 ? $"{Width}×{Height}" : "size unknown";
     public string SourceName => Source switch
@@ -77,9 +82,17 @@ public sealed record BgSearchResult(string State, IReadOnlyList<BgHit> Hits, boo
 /// </summary>
 public static class BackgroundSearchRules
 {
-    public static (int W, int H) Min(BgSize s) => s switch { BgSize.P2160 => (3840, 2160), BgSize.P1440 => (2560, 1440), _ => (0, 0) };
-    public static string SizeName(BgSize s) => s switch { BgSize.P2160 => "4K or larger", BgSize.P1440 => "1440p or larger", _ => "any size" };
+    public static (int W, int H) Min(BgSize s) => s switch { BgSize.P2160 => (3840, 2160), BgSize.P1440 => (2560, 1440), BgSize.P1080 => (1920, 1080), _ => (0, 0) };
+    public static string SizeName(BgSize s) => s switch { BgSize.P2160 => "4K or larger", BgSize.P1440 => "1440p or larger", BgSize.P1080 => "1080p or larger", _ => "any size" };
     public static BgSize NextSize(BgSize s) => s switch { BgSize.P1440 => BgSize.P2160, BgSize.P2160 => BgSize.Any, _ => BgSize.P1440 };
+    /// <summary>v1.83 the sizes in order, smallest first (the Find a background page steps through them with Left / Right).</summary>
+    public static readonly BgSize[] SizeOrder = [BgSize.Any, BgSize.P1080, BgSize.P1440, BgSize.P2160];
+    /// <summary>v1.83 one step along <see cref="SizeOrder"/> (clamped at the ends).</summary>
+    public static BgSize StepSize(BgSize s, int d) => SizeOrder[Math.Clamp(Array.IndexOf(SizeOrder, s) + d, 0, SizeOrder.Length - 1)];
+    /// <summary>v1.83 the next lower threshold to offer when few results fit (1440p / 4K → 1080p, 1080p → any size); null at Any.</summary>
+    public static BgSize? Lower(BgSize s) => s switch { BgSize.P2160 or BgSize.P1440 => BgSize.P1080, BgSize.P1080 => BgSize.Any, _ => null };
+    /// <summary>v1.83 the short label a result shows for the largest threshold it meets ("fits 1440p").</summary>
+    public static string FitsLabel(int w, int h) => Fits(w, h, BgSize.P2160) ? "fits 4K" : Fits(w, h, BgSize.P1440) ? "fits 1440p" : Fits(w, h, BgSize.P1080) ? "fits 1080p" : "below 1080p";
 
     /// <summary>v1.52 one rule for every native source, on both dimensions: Any = any valid image; 1440p+ = at least 2560×1440; 4K+ = at
     /// least 3840×2160 (a 3840×1240 banner is "Any size" only).</summary>
@@ -98,8 +111,10 @@ public static class BackgroundSearchRules
     public static List<BgHit> Order(IEnumerable<BgHit> hits) =>
         hits.Select((h, i) => (h, i)).OrderBy(x => Math.Abs((double)x.h.Width / x.h.Height - 16.0 / 9) < 0.12 ? 0 : 1).ThenBy(x => x.i).Select(x => x.h).ToList();
 
-    public static string WallhavenQuery(string apiBase, string q, BgSize s, int page, BgShape shape = BgShape.Landscape) =>
-        $"{apiBase.TrimEnd('/')}/search?q={Uri.EscapeDataString(q.Trim())}&categories=111&purity=100{(s == BgSize.Any ? "" : $"&atleast={Min(s).W}x{Min(s).H}")}{shape switch { BgShape.Landscape => "&ratios=landscape", BgShape.Portrait => "&ratios=portrait", BgShape.Square => "&ratios=1x1", _ => "" }}&sorting=relevance&page={Math.Max(1, page)}";
+    /// <summary>v1.83 <paramref name="animeOnly"/>: Wallhaven's Anime category only (a visual novel's art is filed there), so a short or common
+    /// title ("FLOWERS") no longer returns photographs.</summary>
+    public static string WallhavenQuery(string apiBase, string q, BgSize s, int page, BgShape shape = BgShape.Landscape, bool animeOnly = false) =>
+        $"{apiBase.TrimEnd('/')}/search?q={Uri.EscapeDataString(q.Trim())}&categories={(animeOnly ? "010" : "111")}&purity=100{(s == BgSize.Any ? "" : $"&atleast={Min(s).W}x{Min(s).H}")}{shape switch { BgShape.Landscape => "&ratios=landscape", BgShape.Portrait => "&ratios=portrait", BgShape.Square => "&ratios=1x1", _ => "" }}&sorting=relevance&page={Math.Max(1, page)}";
 
     public static BgSearchResult ParseWallhaven(JsonNode? d, BgSize s)
     {
@@ -131,16 +146,40 @@ public static class BackgroundSearchRules
     public static string DanbooruTagsQuery(string apiBase, string title) =>
         $"{apiBase.TrimEnd('/')}/tags.json?search[name_matches]={Uri.EscapeDataString("*" + TagWords(title).Replace('_', '*') + "*")}&search[category]=3&search[hide_empty]=yes&search[order]=count&limit=10"; // words in order: "tsui_no_sora_(remake)" too
 
-    /// <summary>The copyright tag for the title: an exact name first, else the most used one containing the words.</summary>
-    public static string? PickTag(JsonNode? d, string title)
+    /// <summary>v1.83 the tags query by prefix ("flowers*": flowers_(innocent_grey), air_(visual_novel)…), asked before the looser one.</summary>
+    public static string DanbooruTagsPrefixQuery(string apiBase, string title) =>
+        $"{apiBase.TrimEnd('/')}/tags.json?search[name_matches]={Uri.EscapeDataString(TagWords(title) + "*")}&search[category]=3&search[hide_empty]=yes&search[order]=count&limit=20";
+
+    /// <summary>Qualifiers that mark a copyright tag as a game / visual novel ("air_(visual_novel)").</summary>
+    private static readonly string[] GameQualifiers = ["visual_novel", "game", "eroge", "galge", "series", "novel"];
+
+    /// <summary>
+    /// The copyright tag for the title. v1.83 general rules for short or ambiguous titles (no title is special-cased): a qualified tag
+    /// whose qualifier names a hint (the developer: "flowers_(innocent_grey)"), then the exact name, then a game qualifier
+    /// ("air_(visual_novel)"), then the most used qualified tag of the same name, and only then a tag containing the words as whole
+    /// words ("school_days" in "school_days_hq"; never "fairy_tail" for "air"). Null when nothing fits.
+    /// </summary>
+    public static string? PickTag(JsonNode? d, string title, IEnumerable<string>? hints = null)
     {
         if (d is not JsonArray arr) return null;
         var words = TagWords(title);
+        if (words.Length == 0) return null;
         var tags = arr.Where(t => t is not null && Int(t["category"]) == 3 && t["is_deprecated"]?.GetValue<bool>() != true)
             .Select(t => (Name: t!["name"]?.ToString() ?? "", Count: Int(t["post_count"]))).Where(t => t.Name.Length > 0 && t.Count > 0).ToList();
         static string Plain(string n) => Regex.Replace(n, "[^a-z0-9]+", "");
-        return tags.FirstOrDefault(t => t.Name == words).Name ?? tags.FirstOrDefault(t => Plain(t.Name) == Plain(words)).Name
-            ?? tags.OrderByDescending(t => t.Count).FirstOrDefault().Name;
+        string? Qualifier(string n) => n.StartsWith(words + "_(", StringComparison.Ordinal) && n.EndsWith(')') ? n[(words.Length + 2)..^1] : null;
+        var hintWords = (hints ?? []).Select(h => Plain(h.ToLowerInvariant())).Where(h => h.Length >= 3).ToList();
+        var qualified = tags.Select(t => (t.Name, t.Count, Q: Qualifier(t.Name))).Where(t => t.Q is not null).ToList();
+        var byHint = qualified.Where(t => hintWords.Any(h => Plain(t.Q!).Contains(h) || h.Contains(Plain(t.Q!)))).OrderByDescending(t => t.Count).FirstOrDefault();
+        if (byHint.Name is not null) return byHint.Name;
+        if (tags.FirstOrDefault(t => t.Name == words).Name is { } exact) return exact;
+        if (tags.FirstOrDefault(t => Plain(t.Name) == Plain(words)).Name is { } plain) return plain;
+        var game = qualified.Where(t => GameQualifiers.Any(g => t.Q!.Contains(g))).OrderByDescending(t => t.Count).FirstOrDefault();
+        if (game.Name is not null) return game.Name;
+        if (qualified.OrderByDescending(t => t.Count).FirstOrDefault().Name is { } anyQ) return anyQ;
+        // whole words only: the words start the tag or follow an underscore, and end at an underscore, a bracket or the end
+        var whole = new Regex($"(^|_){Regex.Escape(words)}($|_|\\()");
+        return tags.Where(t => whole.IsMatch(t.Name)).OrderByDescending(t => t.Count).FirstOrDefault().Name;
     }
 
     public static string DanbooruPostsQuery(string apiBase, string tag, int page) =>
@@ -159,7 +198,9 @@ public static class BackgroundSearchRules
             if (!Https(file) || !Https(thumb)) continue;
             if (!Fits(w, h, s)) { small++; continue; }
             string id = p["id"]?.ToString() ?? "";
-            hits.Add(new BgHit(BgSource.Danbooru, id, thumb!, file!, $"https://danbooru.donmai.us/posts/{id}", w, h, Https(p["source"]?.ToString()) ? p["source"]!.ToString() : null));
+            // v1.83 the post's own tags say whether it is official art; everything else on Danbooru is fan art
+            bool official = $" {p["tag_string_general"]} {p["tag_string_meta"]} {p["tag_string"]} ".Contains(" official_art ", StringComparison.Ordinal);
+            hits.Add(new BgHit(BgSource.Danbooru, id, thumb!, file!, $"https://danbooru.donmai.us/posts/{id}", w, h, Https(p["source"]?.ToString()) ? p["source"]!.ToString() : null) { Provenance = official ? "Official art" : "Fan art" });
         }
         return new BgSearchResult(hits.Count == 0 ? "none" : "ok", Order(hits), arr.Count >= 100, tag, SizeFiltered: small);
     }
@@ -549,14 +590,17 @@ public sealed class BackgroundSearchClient
     /// <summary>v1.53 the shape to ask Wallhaven for (Landscape for backgrounds, as before; Portrait for posters…).</summary>
     public BgShape WallhavenShape { get; set; } = BgShape.Landscape;
 
-    public async Task<BgSearchResult> SearchAsync(BgSource src, string query, BgSize size, int page, string? knownTag, CancellationToken ct, BgShape shape = BgShape.Landscape)
+    public async Task<BgSearchResult> SearchAsync(BgSource src, string query, BgSize size, int page, string? knownTag, CancellationToken ct, BgShape shape = BgShape.Landscape,
+        IReadOnlyList<string>? tagHints = null, bool animeOnly = false)
     {
         if (string.IsNullOrWhiteSpace(query)) return BgSearchResult.Fail("none");
         try
         {
             if (src == BgSource.Wallhaven)
-                return BackgroundSearchRules.ParseWallhaven(await Get(BackgroundSearchRules.WallhavenQuery(WallhavenApi, query, size, page, shape), ct).ConfigureAwait(false), size);
-            var tag = knownTag ?? BackgroundSearchRules.PickTag(await Get(BackgroundSearchRules.DanbooruTagsQuery(DanbooruApi, query), ct).ConfigureAwait(false), query);
+                return BackgroundSearchRules.ParseWallhaven(await Get(BackgroundSearchRules.WallhavenQuery(WallhavenApi, query, size, page, shape, animeOnly), ct).ConfigureAwait(false), size);
+            // v1.83 the prefix list first (qualified tags of the same name), then the looser "words anywhere" list
+            var tag = knownTag ?? BackgroundSearchRules.PickTag(await Get(BackgroundSearchRules.DanbooruTagsPrefixQuery(DanbooruApi, query), ct).ConfigureAwait(false), query, tagHints)
+                ?? BackgroundSearchRules.PickTag(await Get(BackgroundSearchRules.DanbooruTagsQuery(DanbooruApi, query), ct).ConfigureAwait(false), query, tagHints);
             if (tag is null) return BgSearchResult.Fail("none");
             return BackgroundSearchRules.ParseDanbooru(await Get(BackgroundSearchRules.DanbooruPostsQuery(DanbooruApi, tag, page), ct).ConfigureAwait(false), size, tag);
         }

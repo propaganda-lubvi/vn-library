@@ -269,7 +269,7 @@ public partial class MainWindow
     {
         var lib = _vm.Entries.Select(x => x.Model).ToList();
         var matches = WantToRead.Match(i, lib);
-        var importable = i.FullSteamAppIds.Count > 0 ? WantToRead.InstalledNotImported(i, WantInstalled(), lib) : new List<int>();
+        var importable = i.FullSteamAppIds.Count > 0 ? WantToRead.InstalledNotImported(i, WantInstalled(), lib.Concat(_wantParked.Select(p => p.Model)).ToList()) : new List<int>(); // v1.83.1 a parked edition is not "installed, not imported"
         return (matches, importable);
     }
 

@@ -223,7 +223,7 @@ public partial class MainWindow
         if (NoteOverlay.Visibility == Visibility.Visible) depth++;
         if (DescriptionOverlay.Visibility == Visibility.Visible) depth++;
         if (ViewerOverlay.Visibility == Visibility.Visible) depth++;
-        if (PickerOverlay.Visibility == Visibility.Visible) depth++;
+        if (PickerShown) depth++;
         if (TvControllerOpen) depth++;
         if (ShuffleOpen) depth++;
         if (OskOpen) depth++;

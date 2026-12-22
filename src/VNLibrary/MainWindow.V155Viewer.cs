@@ -129,7 +129,8 @@ public partial class MainWindow
         _wvImg!.Source = null;
         var vm = _wvFor; _wvFor = null;
         Log.Info($"Wallpaper viewer: closed ({how}){(toIdle ? "; the idle screen takes over" : "")}; rotation resumes without advancing");
-        if (_gmCtx is not null) CloseGameMenu("wallpaper viewer");
+        // v1.83.1 B returns to its opener: Game menu › Artwork › View full screen (the idle screen still closes the menu)
+        if (_gmCtx is not null) { if (toIdle) CloseGameMenu("wallpaper viewer"); else GmBack("viewwp")(); }
         else if (vm is not null) Dispatcher.BeginInvoke(() => FocusTvGame(vm, "cover"), DispatcherPriority.Loaded);
         QueueTvHints();
     }

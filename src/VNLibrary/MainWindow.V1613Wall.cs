@@ -192,7 +192,10 @@ public partial class MainWindow
             TvHeadPickLib.Click += (_, _) => PickFromLibrary_Click(TvHeadPickLib, new RoutedEventArgs());
         }
         bool pick = _mutedSlimApplied && !MutedCovered && WallPage == "Continue" && PageView("Continue") == "Wallpaper" && !MinChrome;
-        foreach (var pb in new[] { TvHeadPick, TvHeadPickLib })
+        // v1.83.1 one header control: + Pick from my library (its picker has Surprise me, and Shuffle for the old Pick something). The shuffle
+        // button opened another surprise pick beside it: two focus stops and two labels for one job.
+        if (TvHeadPick.Visibility != Visibility.Collapsed) { if (TvHeadPick.IsKeyboardFocusWithin) PadNavigator.SetFocus(TvHeadPickLib.IsVisible ? TvHeadPickLib : TvTabButton(CurrentTvTab)); TvHeadPick.Visibility = Visibility.Collapsed; _tvHeaderRoom = -1; FitTvHeader(); }
+        foreach (var pb in new[] { TvHeadPickLib })
         {
             if ((pb.Visibility == Visibility.Visible) == pick) continue;
             if (!pick && pb.IsKeyboardFocusWithin) PadNavigator.SetFocus(TvTabButton(CurrentTvTab));

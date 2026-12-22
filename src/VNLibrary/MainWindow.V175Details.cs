@@ -563,4 +563,86 @@ public partial class MainWindow
             BuildDdActions(r, _ddSynFull.Length > 0 ? _ddSynFull : null);
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
+
+    /// <summary>
+    /// v1.83 Want to read → Details (Sakura no Toki): the page drew from the saved data and VNDB's tags, rating, length and Previous work /
+    /// Sequel were applied on a later dispatcher turn (a continuation, even when the work was already in memory), so the tag row and the
+    /// links appeared after the first frame and pushed the synopsis, the Y Read more hint and the actions down. Now a work in memory is
+    /// applied in the same turn, before the first frame; otherwise the text column waits (laid out, focus on its actions, at most
+    /// 1.5 s) and shows once with everything in place. After the wait the tag row keeps its room and a late answer only fills facts and
+    /// tags there (its links are shown on the next visit), so nothing moves under the reader.
+    /// </summary>
+    private void V83SavedMeta(Views.DiscoverRow r, int version)
+    {
+        if (!MtDdOn) return;
+        string id = r.Result.Vn.Id;
+        if (_ddVn.TryGetValue(id, out var task) && task.IsCompletedSuccessfully && task.Result is { } known)
+        {
+            // applied now; the column shows once the queued fits (synopsis room, action row) have run, so its first frame is the final one
+            TvDdInfo.BeginAnimation(OpacityProperty, null);
+            TvDdInfo.Opacity = 0;
+            V83ApplySavedMeta(r, known, version);
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (version != _ddVersion) return;
+                if (TvDdInfo.ActualWidth > 1) { FitDdSynopsis(); TvDdInfo.UpdateLayout(); }
+                TvDdInfo.Opacity = 1;
+                Log.Info($"v1.83 Details: {id} VNDB work in memory: tags, facts and links applied before the column shows");
+            }, DispatcherPriority.ContextIdle);
+            return;
+        }
+        if (task is null || task.IsFaulted) _ddVn[id] = task = FetchDdVn(id);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        bool revealed = false;
+        TvDdInfo.BeginAnimation(OpacityProperty, null);
+        TvDdInfo.Opacity = 0;
+        void Reveal(string why)
+        {
+            if (revealed) return;
+            revealed = true;
+            if (version != _ddVersion) return;
+            // after the fits queued by the arrival (synopsis room, action row): the column appears where it stays
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (version != _ddVersion) return;
+                if (TvDdInfo.ActualWidth > 1) { FitDdSynopsis(); TvDdInfo.UpdateLayout(); }
+                TvDdInfo.BeginAnimation(OpacityProperty, null);
+                if (Animate) TvDdInfo.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+                TvDdInfo.Opacity = 1;
+                Log.Info($"v1.83 Details: {id} text column shown ({why}, {sw.ElapsedMilliseconds} ms)");
+            }, DispatcherPriority.ContextIdle);
+        }
+        var wait = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(1500), System.Windows.Threading.DispatcherPriority.Normal, (s, _) =>
+        {
+            ((System.Windows.Threading.DispatcherTimer)s!).Stop();
+            if (version != _ddVersion || revealed) return;
+            if (_mtDdTags is { } tg) tg.MinHeight = Math.Max(tg.ActualHeight, 44); // the tag row keeps its room for a late answer
+            Reveal("VNDB slow: saved facts first");
+        }, Dispatcher);
+        task.ContinueWith(t =>
+        {
+            wait.Stop();
+            if (version != _ddVersion || !TvDdOpen || !MtDdOn) { Reveal("left"); return; }
+            if (!t.IsCompletedSuccessfully || t.Result is not { } vn)
+            {
+                Log.Info($"v1.83 Details: {id} VNDB work not loaded; the saved facts stay");
+                if (t.IsFaulted) _ddVn.Remove(id);
+                Reveal("no VNDB work");
+                return;
+            }
+            if (!revealed) { V83ApplySavedMeta(r, vn, version); Reveal("tags, facts and links together"); }
+            else { MtFillDdMeta(r, vn); Log.Info($"v1.83 Details: {id} late VNDB answer filled facts and tags in their kept room (links on the next visit)"); }
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private void V83ApplySavedMeta(Views.DiscoverRow r, VndbVn vn, int version)
+    {
+        string id = r.Result.Vn.Id;
+        if (_mtDdTags is { } tg) tg.MinHeight = 0;
+        MtFillDdMeta(r, vn);
+        ShowDdLinks(vn);
+        if (_ddWant && Wishlist.Get(id) is { } saved) ShowDdSeriesLink(id, saved.Title, version);
+        BuildDdActions(r, _ddSynFull.Length > 0 ? _ddSynFull : null);
+        if (TvDdInfo.ActualWidth > 1) { TvDdInfo.UpdateLayout(); FitDdSynopsis(); V6QueueDdFit(); }
+    }
 }

@@ -40,6 +40,11 @@ public partial class MainWindow
     /// <summary>v1.50 verification only: the next key counts as pressed with Ctrl (a posted key can't hold a real modifier).</summary>
     private bool _debugCtrl;
 
+    /// <summary>v1.82.1 X was pressed while this keyboard was open: its hold may repeat Delete. Cleared on open and close, so an X held
+    /// from the previous screen (or through a close and reopen) never deletes anything.</summary>
+    private bool _oskXArmed;
+    private int _oskXRepeats;
+
     private static readonly string[] OskRows = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"];
 
     /// <summary>Opens the keyboard for <paramref name="target"/> (TV Mode only).</summary>
@@ -49,12 +54,13 @@ public partial class MainWindow
         BuildOsk();
         SyncOskTheme(); // v1.69 the keyboard wears the active TV theme (it lives outside TvRoot, so it never saw Muted's colours)
         _oskTarget = target;
+        _oskXArmed = false; _oskXRepeats = 0;
         _oskOriginal = target.Text ?? "";
         _oskShift = false;
         UpdateOskKeys();
         UpdateOskText();
         _oskHeading!.Text = _oskTitle ?? "";
-        if (_oskLegend is { } lg) lg.Text = $"A type   ·   X delete   ·   Y space   ·   B {(OskKeepsOnBack ? "close" : "cancel")}   ·   ≡ done   ·   a keyboard works too (Ctrl+V pastes)"; // v1.40
+        if (_oskLegend is { } lg) lg.Text = $"A type   ·   X delete (hold to repeat)   ·   Y space   ·   B {(OskKeepsOnBack ? "close" : "cancel")}   ·   ≡ done   ·   a keyboard works too (Ctrl+V pastes)"; // v1.40
         _oskHeading.Visibility = _oskTitle is null ? Visibility.Collapsed : Visibility.Visible;
         _oskNoteText!.Text = _oskNote ?? "";
         _oskNoteText.Visibility = string.IsNullOrEmpty(_oskNote) ? Visibility.Collapsed : Visibility.Visible;
@@ -75,6 +81,8 @@ public partial class MainWindow
     {
         if (!OskOpen || _oskTarget is not { } t) return;
         if (!keep) t.Text = _oskOriginal;
+        if (_oskXRepeats > 0) Log.Info($"On-screen keyboard: held X deleted {_oskXRepeats} more character(s)");
+        _oskXArmed = false; _oskXRepeats = 0;
         _osk!.Visibility = Visibility.Collapsed;
         _oskTarget = null;
         _oskCursor = null;
@@ -254,7 +262,7 @@ public partial class MainWindow
         {
             case NavCommand.Back: CloseOsk(keep: OskKeepsOnBack, "B"); return; // v1.40 the two Want to read searches keep what was typed
             case NavCommand.Window: CloseOsk(keep: true, "Menu"); return;
-            case NavCommand.Menu: OskBackspace(); break;          // X
+            case NavCommand.Menu: _oskXArmed = true; _oskXRepeats = 0; OskBackspace(); break; // X: one character now; held, it repeats (OskHeldDelete)
             case NavCommand.Details: OskType(" "); break;         // Y
             case NavCommand.Accept:
                 {
@@ -272,6 +280,17 @@ public partial class MainWindow
                 }
         }
         QueueTvHints();
+    }
+
+    /// <summary>v1.82.1 X held (<see cref="NavCommand.MenuRepeat"/>): Delete again, like a held Backspace. Only for an X pressed while this
+    /// keyboard was open; anything else (no keyboard, an X held from the screen before) is dropped. Release stops it at once (no repeat
+    /// arrives after the button is up, and a waiting one is never queued twice).</summary>
+    private void OskHeldDelete()
+    {
+        if (!OskOpen || !_oskXArmed) return;
+        if (_oskTarget is not { Text.Length: > 0 }) return;
+        _oskXRepeats++;
+        OskBackspace();
     }
 
     /// <summary>A physical keyboard while the on-screen one is open: Enter keeps, Esc cancels, Backspace deletes; letters via TextInput.</summary>

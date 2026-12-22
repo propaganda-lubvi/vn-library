@@ -157,38 +157,52 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// v1.24 compact launch menu: Play (the usual launch), Newest save (information only: date, label, picture; it never loads or
-    /// writes a save) when the edition's saves are supported, and Controller settings. B closes it and focus stays on the cover.
+    /// v1.83 the Quick menu (the FLOWERS reference): a compact panel on the left with the artwork visible to the right. The title, one
+    /// line of real information (installation · play time · status), then Play / Continue (the usual launch and its checks), Add to /
+    /// Remove from favorites, Details, Add to / Remove from Play Next (the real queue), Add to collection (the manual collection picker)
+    /// and More actions (the five-section Game menu). It opens on Play. A presses the focused row; while this menu has the input Y
+    /// toggles Favorite, X opens Details and ≡ opens More actions. A child screen comes back to its row; B closes the menu and focus
+    /// returns to the poster it was opened from. A repeated press (a held button, a double A) never toggles twice or queues twice.
     /// </summary>
     private void OpenTvLaunchSheet(EntryViewModel vm, FrameworkElement cover, string? focusKey)
     {
         // v1.29: back to where A was pressed (a rail cover, a Library cover or a Play Next poster)
         var restore = TvGameRestore(vm, cover.Tag as string is { Length: > 0 } ct ? ct : "cover", (cover.DataContext as PlayNextRowViewModel)?.Id);
         void Back(string key) => OpenTvLaunchSheet(vm, cover, key);
-        // v1.39 the main game menu, in this order: Play, Details, favorites, Play Next, Controller settings, More actions.
-        // Game settings and Newest save are in More actions. Details from here (or Y) returns straight to the poster on B; the
-        // menu stays closed until it is opened again.
         string originPart = cover.Tag as string is { Length: > 0 } op ? op : "cover";
         Guid? originRow = (cover.DataContext as PlayNextRowViewModel)?.Id;
+        bool Once(string what)
+        {
+            long now = Environment.TickCount64;
+            if (_qmLast is { } l && l.What == what && l.Id == vm.Id && now - l.At < 450) { Log.Info($"Quick menu: repeated {what} ignored"); return false; }
+            _qmLast = (vm.Id, what, now);
+            return true;
+        }
+        string play = vm.NoCopy ? vm.PlayLabel : vm.HasBeenPlayed || vm.EffectiveLastPlayedUtc is not null ? "Continue" : "Play";
+        int queued = _queue.IndexOf(vm.Id);
+        var mine = _vm.Collections.Items.Where(c => _vm.Collections.Contains(c.Id, vm.Id)).Select(c => c.Name).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList();
         var rows = new List<SheetRow>
         {
-            new(null, false, vm.PlayLabel, false, vm.PlayLabel, () => Launch(vm, "TV launch menu")) { Glyph = "", Primary = true, Key = "play" },
-            new(null, false, "Details", false, "Details", () => OpenTvDetails(vm, originPart, "launch menu")) { Glyph = "", Shortcut = ("Y", "I"), Key = "details" },
+            new(null, false, play, false, play, () => Launch(vm, "TV Quick menu")) { Glyph = "", Primary = true, Key = "play", Shortcut = ("A", "Enter") },
             new(null, false, vm.IsFavorite ? "Remove from favorites" : "Add to favorites", false, vm.IsFavorite ? "Remove from favorites" : "Add to favorites",
-                () => { ToggleFavorite(vm); Back("fav"); }) { Glyph = vm.IsFavorite ? "" : "", Key = "fav", Stay = true },
+                () => { if (Once("fav")) ToggleFavorite(vm); Back("fav"); }) { Glyph = vm.IsFavorite ? "" : "", Key = "fav", Stay = true, Shortcut = ("Y", "F") },
+            new(null, false, "Details", false, "Details", () => OpenTvDetails(vm, originPart, "Quick menu")) { Glyph = "", Key = "details", Shortcut = ("X", "I") },
+            new(null, false, queued >= 0 ? "Remove from Play Next" : "Add to Play Next", false, queued >= 0 ? $"Remove from Play Next (#{queued + 1})" : "Add to Play Next",
+                () => { if (Once("queue")) TogglePlayNext(vm, "TV Quick menu"); Back("queue"); })
+                { Glyph = queued >= 0 ? "" : "", Key = "queue", Stay = true, Note = queued >= 0 ? $"#{queued + 1} of {_queue.Count}" : _queue.Count > 0 ? $"{_queue.Count} in queue" : "" },
+            new(null, false, "Add to collection", false, "Add to collection", () => OpenTvGameCollections(vm, cover, originPart, originRow, back: () => Back("collection")))
+                { Glyph = "", Key = "collection", Opens = true, Note = mine.Count == 0 ? "" : mine.Count == 1 ? mine[0] : $"In {mine.Count}" },
+            new(null, false, "More actions", false, "More actions: artwork, notes, controller, game settings", () =>
+            {
+                _tvGameMenuParent = () => { _tvGameMenuParent = null; Back("more"); }; // B in the Game menu: back to this row
+                OpenTvGameSheet(vm, cover, originPart, originRow);
+            }) { Glyph = "", Shortcut = ("≡", "M"), Stay = true, Key = "more", Sub = "Artwork, notes, controller, game settings" },
         };
-        // v1.36 Play Next (the same queue and rules as the full game menu): the row says what it will do and redraws at once; focus stays on it
-        int queued = _queue.IndexOf(vm.Id);
-        rows.Add(new SheetRow(null, false, queued >= 0 ? "Remove from Play Next" : "Add to Play Next", false, queued >= 0 ? $"Remove from Play Next (#{queued + 1})" : "Add to Play Next",
-            () => { TogglePlayNext(vm, "TV launch menu"); Back("queue"); }) { Glyph = queued >= 0 ? "" : "", Note = queued >= 0 ? $"#{queued + 1} of {_queue.Count}" : "", Key = "queue", Stay = true });
-        rows.Add(new SheetRow(null, false, "Controller settings", false, "Controller settings", () => OpenTvController(vm, () => Back("controller"))) { Glyph = "", Key = "controller" });
-        rows.Add(new SheetRow(null, false, "More actions", false, "More actions: game settings, status, notes, collections and more", () =>
-        {
-            _tvGameMenuParent = () => { _tvGameMenuParent = null; Back("more"); }; // B in More actions: back to this row
-            OpenTvGameSheet(vm, cover, originPart, originRow);
-        }) { Glyph = "", Shortcut = ("X", "Menu"), Opens = true, Key = "more" });
-        OpenTvSheet(vm.Title, vm.Edition ?? "", rows, cover, "launch menu", focusKey: focusKey, onCancel: restore, width: TvMenuWidth);
+        OpenTvSheet(vm.Title, GmMetaLine(vm, quick: true), rows, cover, "launch menu", focusKey: focusKey, onCancel: restore, width: 940, leftPanel: true,
+            cardHints: [("A", "Enter", "Select", NavCommand.Accept), ("B", "Esc", "Close", NavCommand.Back)]);
     }
+
+    private (Guid Id, string What, long At)? _qmLast;
 
     /// <summary>Newest save chosen: focus Show thumbnail (or the section's place) once the saves are read, with the section in view.</summary>
     private void FocusTvSaveSection()

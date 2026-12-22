@@ -86,6 +86,17 @@ public static class Wishlist
     /// Recently removed history as removals from the phone (<see cref="PhoneInbox.RecordLocalRemoval"/>), so My Profile — or the
     /// phone, by saving it again — can put back that same entry for 30 days. The phone's list follows at the next share.
     /// </summary>
+    /// <summary>v1.83.1 puts the whole list back as it was before a step that failed later (Move to Want to read's rollback); nothing goes to
+    /// Recently removed. False when even that couldn't be written.</summary>
+    public static bool PutBack(List<WantToReadItem> before, string how)
+    {
+        try { App.Services.Store.SaveWantToRead(before); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Want to read: list not put back ({how}): {ex.Message}"); return false; }
+        Log.Info($"Want to read: list put back as it was ({how}); {before.Count} saved");
+        Changed?.Invoke();
+        return true;
+    }
+
     public static void Remove(string vnId, string how)
     {
         var item = Get(vnId);

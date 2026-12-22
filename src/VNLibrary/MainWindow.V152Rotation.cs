@@ -53,7 +53,7 @@ public partial class MainWindow
     private void RefreshRotationShown(Guid entryId)
     {
         var set = Rot.SetOf(entryId);
-        var cur = set is null ? null : WallpaperSetStore.CurrentOf(set, Rot.Doc.Current.TryGetValue(entryId, out var c) ? c : null, Rot.Available);
+        var cur = set is null ? null : WallpaperSetStore.CurrentOf(set, Rot.Doc.Current.TryGetValue(entryId, out var c) ? c : null, Rot.Playable);
         if (cur is not null && Rot.Resolve(cur) is { } p) RotationShown[entryId] = (p, cur.Framing);
         else RotationShown.TryRemove(entryId, out _);
     }
@@ -78,7 +78,7 @@ public partial class MainWindow
             Advance(id, set, "poster focus", transition: false); // the scene is about to load it
             _tvArtEffect = (id, set.Effect); // noted; v1.54 a return is a title change, so the scene uses the shared title Crossfade
         }
-        if (set.IntervalSeconds > 0 && set.Entries.Count(Rot.Available) > 1)
+        if (set.IntervalSeconds > 0 && set.Entries.Count(Rot.Playable) > 1)
         {
             _rotTimer ??= new DispatcherTimer(DispatcherPriority.Background);
             _rotTimer.Tick -= RotationTick;
@@ -105,7 +105,7 @@ public partial class MainWindow
     private void Advance(Guid entryId, WallpaperSet set, string why, bool transition)
     {
         var cur = Rot.Doc.Current.TryGetValue(entryId, out var c) ? c : (Guid?)null;
-        var next = WallpaperSetStore.Next(set, cur, Rot.Available);
+        var next = WallpaperSetStore.Next(set, cur, Rot.Playable);
         if (next is null) { RotationShown.TryRemove(entryId, out _); return; }
         if (next.Id == cur && RotationShown.ContainsKey(entryId)) return;
         Rot.Doc.Current[entryId] = next.Id;
@@ -449,6 +449,16 @@ public partial class MainWindow
             new(null, false, "Move up", false, "Move up", () => { WallpaperSetStore.Move(set, e.Id, -1); Rot.Save(); Log.Info($"Wallpaper rotation: “{set.Name}” picture moved to {set.Entries.IndexOf(e) + 1}"); Back("e" + e.Id.ToString("N")); }) { Key = "up", Glyph = "", Enabled = i > 0 },
             new(null, false, "Move down", false, "Move down", () => { WallpaperSetStore.Move(set, e.Id, 1); Rot.Save(); Log.Info($"Wallpaper rotation: “{set.Name}” picture moved to {set.Entries.IndexOf(e) + 1}"); Back("e" + e.Id.ToString("N")); }) { Key = "down", Glyph = "", Enabled = i < set.Entries.Count - 1 },
             new(null, false, "Adjust framing…", false, "Adjust framing", () => FrameRotationEntry(set, e, vm, anchor, outerBack, toMenu)) { Key = "frame", Glyph = "", Enabled = path is not null && File.Exists(path), Note = e.Framing is { } fr ? DescribeBgFraming(fr) : "Centred, Fill" },
+            new(null, false, e.Skipped ? "Include in rotation" : "Skip in rotation", false, e.Skipped ? "Include in rotation" : "Skip in rotation", () => // v1.83
+            {
+                e.Skipped = !e.Skipped;
+                if (e.Skipped) foreach (var (card, curId) in Rot.Doc.Current.ToList()) if (curId == e.Id) Rot.Doc.Current.Remove(card);
+                Rot.Save();
+                foreach (var card in Rot.Doc.Assigned.Where(kv => kv.Value == set.Id).Select(kv => kv.Key).ToList()) RefreshRotationShown(card);
+                Log.Info($"Wallpaper rotation: “{set.Name}” picture {set.Entries.IndexOf(e) + 1} {(e.Skipped ? "skipped" : "included again")}");
+                if (_vm.Selected is { } sel && Rot.SetOf(sel.Id) == set) { _heroKey = null; UpdateTvArt(); }
+                Back("e" + e.Id.ToString("N"));
+            }) { Key = "skip", Glyph = "", Note = e.Skipped ? "Shown again when the set changes" : "Kept in the set, not shown" },
             new(null, false, "Remove from set", false, "Remove from set", () => RemoveRotationEntry(set, e, () => Back(i < set.Entries.Count ? "e" + set.Entries[Math.Min(i, set.Entries.Count - 1)].Id.ToString("N") : "search"))) { Key = "remove", Glyph = MenuGlyphs.Remove, Note = "The file stays while another set or card uses it" },
         };
         OpenTvSheet($"Picture {i + 1} of {set.Entries.Count}", $"{e.Source ?? "local"} · {e.Width}×{e.Height}", rows, anchor, "wallpaper entry", back: () => Back("e" + e.Id.ToString("N")), onCancel: () => Back("e" + e.Id.ToString("N")), hintColumn: true, focusKey: "keep",

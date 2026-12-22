@@ -674,6 +674,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (!_filter.Matches(e.Model, TagsOf)) return false; // v1.26: with personal tags
         if (_activeCollection is Guid c && !InCollection(c, e)) return false; // v1.19 (v1.25: or a smart collection's rule)
+        if (e.Model.HiddenInLibrary && _activeCollection is null && string.IsNullOrWhiteSpace(SearchText)) return false; // v1.83 Hide from Library
         return LibrarySearch.Matches(e.Model, SearchText);
     }
 
